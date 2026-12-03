@@ -3,6 +3,7 @@ import webpush from 'web-push';
 import { sbw } from './_sb.js';
 export const VAPID_PUBLIC = 'BKMtrYAOgDzuY8enlArOmJ3nLDlZzcRexA8fs_fSWT95lN_mk5I3apPP5kzvAiXIHsK_mlsy5sO5rhovp44uM9o';
 const CAT = { buy: '建議買進', add: '建議加碼', trim: '建議減碼', sell: '建議賣出', hold: '繼續持有', wait: '等待進場', watch: '長期觀察', pause: '暫停投入', dca: '定期定額', swap: '建議換股' };
+const a0 = act => { const a = act[0]; const pl = a.payload.plain || {}; return `${a.name}：${(pl.title || CAT[a.cat] || '').slice(0, 30)}`; };
 export async function pushPending() {
   const u = await sbw('unpushed');
   const msgs = [];
@@ -11,8 +12,10 @@ export async function pushPending() {
   const sig = (u.signals || []).filter(s => (s.level === 'alert' || s.level === 'warn') && s.date >= recent && !s.dup); // 舊訊號不補推；同一檔同一種訊號 5 天內推過就不再推（仍標記已處理）
   if (sig.length) msgs.push({ title: sig.length === 1 ? '存股小本：' + sig[0].text.split('。')[0] : `存股小本：${sig.length} 個持股訊號`, body: sig.map(s => `【${IMP[s.level]}】${s.text}`).join('\n').slice(0, 300) });
   const act = (u.advice || []).filter(a => !['hold', 'watch', 'dca'].includes(a.cat));
-  if (act.length) msgs.push({ title: 'AI 投資建議：' + act.map(a => `${CAT[a.cat]} ${a.name}`).join('、').slice(0, 60), body: act.map(a => `${CAT[a.cat]} ${a.name} ${a.code}：${a.payload.action || ''}`).join('\n').slice(0, 300) });
-  for (const p of u.plans || []) if (p.kind === 'weekly') msgs.push({ title: '本週投資計畫出爐', body: (p.payload.headline || (p.no_trade ? '本週無須交易' : '有操作建議')).slice(0, 200) });
+  // 白話推播：發生什麼事、跟你有什麼關係、現在要做什麼、為什麼（AI 寫在 payload.plain.push；沒有就用「我該怎麼做」）
+  const say = a => { const pl = a.payload.plain || {}; return pl.push || `${pl.do || a.payload.action || ''}${pl.why ? '。原因：' + pl.why : ''}`; };
+  if (act.length) msgs.push({ title: act.length === 1 ? `${a0(act)}` : `AI 投資建議：${act.length} 則`, body: act.map(a => `${a.name}：${say(a)}`).join('\n').slice(0, 400) });
+  for (const p of u.plans || []) if (p.kind === 'weekly' || p.kind === 'research') { const pl = p.payload.plain || {}; msgs.push({ title: p.kind === 'weekly' ? '本週投資檢討出爐' : '全市場研究更新', body: (pl.push || pl.do || p.payload.headline || p.payload.summary || (p.no_trade ? '這週不需要交易' : '有操作建議')).slice(0, 300) }); }
   let sent = 0; const gone = [], errs = [];
   if (msgs.length && u.subs.length) {
     webpush.setVapidDetails('https://stockbook-tw.vercel.app', VAPID_PUBLIC, process.env.VAPID_PRIVATE);

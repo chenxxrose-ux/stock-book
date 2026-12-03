@@ -45,6 +45,13 @@ p{margin:6px 0 0}
 .calm b{display:block;font-size:16px}
 .act{border-left:3px solid var(--navy)}
 .act.s{border-left-color:var(--dn)}.act.b{border-left-color:var(--up)}
+.term{all:unset;color:inherit;border-bottom:1px dashed var(--mute);cursor:help}
+#tip{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.18);font-size:14px;line-height:1.6}
+#tip b{display:block;margin-bottom:2px}
+.adv .do{margin:8px 0 0;font-size:16px;font-weight:600;line-height:1.5}.adv .rm{margin-top:10px}
+.pl{margin-top:8px}.pl .q{font-size:12px;color:var(--mute);margin:10px 0 2px;font-weight:600}.pl .q:first-child{margin-top:4px}.pl .a{margin:0;font-size:15px;line-height:1.6}
+.learn{margin-top:10px;background:var(--bg);border-radius:10px;padding:8px 12px}.learn summary{font-size:14px;font-weight:600;cursor:pointer;list-style:none}.learn summary::-webkit-details-marker{display:none}.learn p{margin:6px 0 0;font-size:14px;line-height:1.6}
+.corr{font-size:13px;margin:6px 0 0;padding-left:18px}.corr li{margin:4px 0}
 .kv{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:5px 10px;font-size:14px;margin:10px 0 0}
 .kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
 .kv a{color:var(--navy)}
@@ -121,16 +128,28 @@ const SB='https://bhaxitqzdrcndshxgvtx.supabase.co/rest/v1/rpc/';
 const ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJoYXhpdHF6ZHJjbmRzaHhndnR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MjQzNTYsImV4cCI6MjEwNzMwMDM1Nn0.IsCAAhW3qXim5Hp8aCSlyMq5MJoyHVKLD8h0Wq7lZKI';
 const rpc=async(fn,args)=>{let r;try{r=await fetch(SB+fn,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+ANON,'content-type':'application/json'},body:JSON.stringify(args)})}catch{throw new Error('連不上資料庫，請檢查網路')}const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message||''}catch{}throw new Error(t.includes('bad pin')?'密碼不對':/超過|只能|not found/.test(m)?m.replace('not found','找不到這筆'):'儲存失敗')}return t?JSON.parse(t):null};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
+// 術語白話（點一下看解釋）：只標每段文字第一次出現的詞
+const GL={'EPS':'每股盈餘：公司平均每一股賺了多少錢。','本益比':'現在股價是公司每股一年獲利的幾倍。數字越高代表越貴，可用來輔助判斷股價貴不貴，但要跟這家公司過去、跟同業比。','股價淨值比':'股價是每股淨值（公司資產扣掉負債後、平均每股分到的價值）的幾倍。景氣循環股、金融股常用它判斷貴不貴。','淨值比':'股價淨值比：股價是每股淨值的幾倍。','殖利率':'以現在股價計算，一年現金股利占股價的比例。它不等於實際報酬：股價跌的話，領到的股息可能補不回價差。','ROE':'股東權益報酬率：公司用股東的錢一年賺多少，代表賺錢效率。長期 15% 以上算優秀。','回撤':'股價從之前的高點跌了多少，例如從 100 跌到 80 就是回撤 20%。','回檔':'股價從高點往下跌一段。','安全邊際':'用比估計合理價值更低的價格買，替自己留判斷錯誤的緩衝。','資產再平衡':'調整各檔股票或 ETF 的比例，避免資金太集中在某一檔。最溫和的做法是把新的錢放到比例偏低的標的。','再平衡':'資產再平衡：調整各標的比例，避免太集中。','負債比':'公司的負債占總資產的比例。越高代表借越多錢，景氣不好時風險越大（金融業、營建業本來就高）。','營業現金流':'公司本業實際收進來的現金。帳面有賺錢、但營業現金流是負的，代表錢還沒收回來，要小心。','自由現金流':'營業現金流扣掉買設備等投資後剩下的錢，是公司真正能拿來發股利、還債的錢。','業外':'本業以外的收入，例如賣土地、投資收益。通常不會每年都有，不能當成穩定獲利。','毛利率':'賣東西的收入扣掉直接成本後剩下的比例，代表產品賺錢的能力。','定期定額':'每個月固定日期、固定金額自動買進，不用猜高低點，長期平均成本。','除息':'公司發現金股利的那天，股價會先扣掉股利金額。','景氣循環':'獲利跟著產業景氣大起大落的公司（如記憶體、航運）。景氣最好時本益比看起來最低，反而最容易買在高點。','合理價':'依公司獲利與歷史估值算出的大約價值，不是精準預測。','停損':'事先決定「跌到哪裡、或什麼條件發生就賣」，避免虧損擴大。','分批':'把要投入的錢分成幾次買（或賣），降低一次買在高點的風險。','零股':'不滿 1000 股（一張）的買賣，小錢也能買。','ETF':'一籃子股票包成一檔，買一檔就分散到很多公司。','季線':'最近約 60 個交易日的平均股價，常用來看中期趨勢。','集中度':'資產集中在少數標的的程度。越集中，那一檔下跌時影響越大。'};
+const GLK=Object.keys(GL).sort((a,b)=>b.length-a.length);const GLR=new RegExp(GLK.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
+const gl=t=>{const seen=new Set();return esc(t).replace(GLR,w=>{if(seen.has(w))return w;seen.add(w);return `<button type="button" class="term" data-t="${w}">${w}</button>`})};
 const esc=s=>String(s??'').replace(/(\d+\.\d{2})\d{5,}/g,'$1').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const N=v=>{if(v==null||v==='')return null;const x=Number(v);return isFinite(x)?x:null};
-const money=n=>n==null||!isFinite(n)?'—':(n<0?'−':'')+'$'+Math.round(Math.abs(n)).toLocaleString();
-const sgn=n=>n==null||!isFinite(n)?'—':(n>0?'+':n<0?'−':'')+'$'+Math.round(Math.abs(n)).toLocaleString();
-const pc=(n,d=1)=>n==null||!isFinite(n)?'—':(n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(d)+'%';
+const money=n=>n==null||!isFinite(n)?'—':(n<0?'−':'')+'NT$'+Math.round(Math.abs(n)).toLocaleString();
+const sgn=n=>n==null||!isFinite(n)?'—':(n>0?'+':n<0?'−':'')+'NT$'+Math.round(Math.abs(n)).toLocaleString();
+const pc=(n,d=2)=>n==null||!isFinite(n)?'—':(n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(d)+'%';
 const ud=n=>n>0?'up':n<0?'dn':'';
 const tw=s=>new Date(new Date(s).getTime()+8*3600e3);
-const dt=s=>{if(!s)return'—';const d=tw(s);return `${d.getUTCMonth()+1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`};
-const md=s=>s?`${+s.slice(5,7)}/${+s.slice(8,10)}`:'—';
+const dt=s=>{if(!s)return'—';const d=tw(s);return `${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${String(d.getUTCDate()).padStart(2,'0')} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`};
+const md=s=>s?String(s).slice(0,10).replace(/-/g,'/'):'—';
+const mdS=s=>s?`${+s.slice(5,7)}/${+s.slice(8,10)}`:'—'; // 圖表座標用短日期
+// 台股升降單位（2026 現行）：個股 <10:0.01、<50:0.05、<100:0.1、<500:0.5、<1000:1、≥1000:5；ETF <50:0.01、≥50:0.05
+const tick=(code,p)=>/^00/.test(code||'')?(p<50?0.01:0.05):p<10?0.01:p<50?0.05:p<100?0.1:p<500?0.5:p<1000?1:5;
+const tdec=t=>t>=1?0:t>=0.1?1:2;
+const pxf=(code,p)=>{p=N(p);if(p==null)return'—';return p.toLocaleString('en-US',{minimumFractionDigits:tdec(tick(code,p)),maximumFractionDigits:tdec(tick(code,p))})};
+const p2=p=>{p=N(p);return p==null?'—':p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
+const ordDown=(code,p)=>{p=N(p);if(p==null)return null;const t=tick(code,p);return +(Math.floor(p/t+1e-9)*t).toFixed(2)};
+const sh=n=>n==null?'—':Number(n).toLocaleString()+' 股';
 const today=tw(Date.now()).toISOString().slice(0,10);
 const CAT={buy:'建議買進',add:'額外加碼',trim:'分批減碼',sell:'全部出清',hold:'長期持有',wait:'等待進場',watch:'觀察',pause:'暫停投入',dca:'維持定期定額',swap:'換股',adjust:'調整扣款'};
 const BUYS=['buy','add'],SELLS=['trim','sell','swap'];
@@ -196,20 +215,30 @@ const taxNote=code=>/B$/.test(code)?'債券 ETF 證交稅停徵至 2026/12/31':/
 const status=C=>C.scanOK?`<span class="st ok">${ic('ok')}${md(C.fresh)} 收盤已更新</span>`:`<span class="st bad">${ic('warn')}${C.lastScan&&!C.lastScan.ok?'最近更新失敗':'行情未更新'}${C.fresh?`・最新 ${md(C.fresh)}`:''}</span>`;
 function advDetail(a,m){
   const p=a.payload||{};
-  const rows=[['操作',p.action],['優先度',p.priority],['買賣價格',p.price_range],['金額',p.amount],['股數',p.shares],['進場方式',p.entry],['持有期間',p.horizon],['類型',p.style],['合理價',p.fair_value],['目標價',p.target],['潛在報酬',p.upside],['潛在虧損',p.downside],['停利停損',p.exit],['賣出後資金',p.redeploy],['剩餘持股',p.remaining],['預估淨損益',p.net_pl],['理由',p.reason],['主要風險',p.risks],
-    ...(p.scenarios?Object.entries(p.scenarios).map(([k,v])=>[k+'情境',v]):[]),['觸發價',p.trigger_price||null],['信心',p.confidence],['有效期限',p.valid_until],['資料時間',p.data_time]].filter(r=>r[1]!=null&&r[1]!=='');
+  const rows=[['操作',p.action],['優先度',p.priority],['買賣價格',p.price_range],['金額',p.amount],['股數',p.shares],['進場方式',p.entry],['持有期間',p.horizon],['類型',p.style],['合理價',p.fair_value],['估值依據',p.valuation],['跟現有持股比較',p.portfolio_compare],['目標價',p.target],['潛在報酬',p.upside],['潛在虧損',p.downside],['停利停損',p.exit],['賣出後資金',p.redeploy],['剩餘持股',p.remaining],['預估淨損益',p.net_pl],['理由',p.reason],['主要風險',p.risks],
+    ...(p.scenarios?Object.entries(p.scenarios).map(([k,v])=>[k+'情境',v]):[]),['觸發價',p.trigger_price||null],['信心',p.confidence],['有效期限',p.valid_until],['資料時間',p.data_time],...((p.corrections||[]).map(c=>['數據修正',`${c.field}：原始 ${c.raw} → 修正 ${c.fixed}（${c.reason}）`]))].filter(r=>r[1]!=null&&r[1]!=='');
   const src=(p.sources||[]).map(s=>typeof s==='string'?esc(s):`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title||s.url)}</a>`).join('<br>');
   const now=m&&N(m.close);
-  return `<details><summary class="more">完整依據 ${ic('chev','c')}</summary><dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${src?`<dt>資料來源</dt><dd>${src}</dd>`:''}<dt>建議時間</dt><dd>${dt(a.created)}・當時 ${a.price_at??'—'}${now&&a.price_at?`・之後 <span class="${ud(now-a.price_at)}">${pc((now/a.price_at-1)*100)}</span>`:''}</dd></dl></details>`;
+  return `<details><summary class="more">完整專業分析 ${ic('chev','c')}</summary><dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${src?`<dt>資料來源</dt><dd>${src}</dd>`:''}<dt>建議時間</dt><dd>${dt(a.created)}・當時 ${a.price_at??'—'}${now&&a.price_at?`・之後 <span class="${ud(now-a.price_at)}">${pc((now/a.price_at-1)*100)}</span>`:''}</dd></dl></details>`;
 }
+const VERD={worth_now:['值得買進','buy'],worth_no_cash:['具投資價值・暫無可用資金','buy'],worth_wait_price:['值得投資・等合理價',''],watch:['觀察','']};
+const vTag=a=>{const v=VERD[(a.payload||{}).verdict];return v?`<span class="tag ${v[1]}">${v[0]}</span>`:catTag(a.cat)};
+const learnBox=L=>(L||[]).length?`<details class="learn"><summary>今天學一點股票</summary>${L.map(x=>`<p><b>${esc(x.title||'')}</b><br>${gl(x.text||x.body||'')}</p>`).join('')}</details>`:'';
 const catTag=c=>`<span class="tag ${BUYS.includes(c)?'buy':SELLS.includes(c)?'sell':''}">${CAT[c]||c}</span>`;
 function advRow(a,M){
-  const p=a.payload||{},m=M[a.code];
-  return `<div class="row"><div class="rt"><b>${esc(a.name)} <span class="mute sm">${esc(a.code)}</span></b>${catTag(a.cat)}</div>
-   ${p.action?`<p class="sm">${esc(p.action)}</p>`:''}
-   <dl class="kv n" style="margin-top:8px">${[['價格',p.price_range],['現價',m&&m.close],['金額',p.amount],['股數',p.shares],['持有',p.horizon]].filter(x=>x[1]!=null&&x[1]!=='').map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-   <div class="rm"><span><span class="tag ai">AI 分析</span> ${dt(a.created)}${p.priority?`・優先 ${esc(p.priority)}`:''}</span><span>${a.valid_until?'有效至 '+md(a.valid_until):''}</span></div>
-   ${advDetail(a,m)}</div>`;
+  // 固定閱讀順序：1 操作結論 → 2 具體操作 → 3 白話理由 → 4 風險 → 5 學一點 → 6 完整專業分析（後兩層預設收起）
+  const p=a.payload||{},m=M[a.code],pl=p.plain;
+  const lo=N(p.price_lo),hi=N(p.price_hi);
+  const range=lo!=null&&hi!=null?`可下單價 ${pxf(a.code,ordDown(a.code,lo))}～${pxf(a.code,ordDown(a.code,hi))}`:(p.price_range||null);
+  const theo=lo!=null&&hi!=null?`理論估值 NT$${p2(lo)}～${p2(hi)}`:null;
+  const ops=[['價格',range],['',theo],['現價',m&&m.close!=null?`${pxf(a.code,m.close)}（${md(m.date)}）`:null],['金額',p.amount],['股數',p.shares],['持有',p.horizon],['何時賣',p.exit]].filter(x=>x[1]!=null&&x[1]!=='');
+  return `<div class="row adv"><div class="rt"><b>${esc(a.name)} <span class="mute sm">${esc(a.code)}</span></b>${vTag(a)}</div>
+   <p class="do">${gl(pl?pl.do:(p.action||CAT[a.cat]||''))}</p>
+   ${ops.length?`<dl class="kv n">${ops.map(([k,v])=>`<dt>${k}</dt><dd${k?'':' class="xs mute"'}>${gl(v)}</dd>`).join('')}</dl>`:''}
+   ${pl&&pl.how?`<p class="sm" style="margin-top:6px">${gl(pl.how)}</p>`:''}
+   ${pl?`<div class="pl"><p class="q">為什麼</p><p class="a">${gl(pl.why)}</p><p class="q">可能出錯的地方</p><p class="a">${gl(pl.risk)}</p></div>`:''}
+   ${pl?learnBox(pl.learn):''}${advDetail(a,m)}
+   <div class="rm"><span>AI 分析・${dt(a.created)}</span><span>${a.valid_until?'有效至 '+md(a.valid_until):''}</span></div></div>`;
 }
 
 // ---------- 圖表（只用真實資料） ----------
@@ -247,7 +276,7 @@ function pHome(C){
   else if(!C.aiFresh)decision=`<div class="pending">${ic('clock')}<div><b>今日 AI 分析尚未完成</b><p class="sm">交易日 18:37 分析。${plan?`上次結論（${dt(plan.created)}）：${esc(plan.no_trade?'無須交易':plan.payload.headline||'已完成分析')}。`:''}</p></div></div>`;
   else if(acts.length)decision=`<div class="list">${acts.map(a=>{const p=a.payload||{};const s=SELLS.includes(a.cat);return `<div class="row act ${s?'s':'b'}"><div class="rt"><b>${esc(a.name)} <span class="mute sm">${esc(a.code)}</span></b>${catTag(a.cat)}</div>
      <dl class="kv n" style="margin-top:6px"><dt>價格</dt><dd>${esc(p.price_range||'—')}</dd><dt>股數</dt><dd>${esc(p.shares||'—')}</dd><dt>金額</dt><dd>${esc(p.amount||'—')}</dd><dt>理由</dt><dd>${esc(p.reason||p.action||'')}</dd></dl>${advDetail(a,M[a.code])}</div>`}).join('')}</div>`;
-  else decision=`<div class="list"><div class="calm">${ic('ok','dn')}<div><b>今日無須交易</b>${plan.kind==='research'&&plan.payload.counts?`<p class="sm mute">全市場研究 ${plan.payload.counts.total} 檔：買進 ${plan.payload.counts.buy}、等待價格 ${plan.payload.counts.wait}、觀察 ${plan.payload.counts.watch}。有資金時的優先順序在「機會」頁。</p>`:plan.payload.summary?`<p class="sm mute">${esc(plan.payload.summary)}</p>`:''}${(plan.payload.todo||[]).length?`<p class="sm">${plan.payload.todo.map(t=>'・'+esc(t)).join('<br>')}</p>`:''}<p class="xs mute">AI 分析・${dt(plan.created)}</p></div></div></div>`;
+  else decision=`<div class="list"><div class="calm">${ic('ok','dn')}<div><b>今日無須交易</b>${plan.payload.plain&&plan.payload.plain.why?`<p class="sm mute">${gl(plan.payload.plain.why)}</p>${learnBox(plan.payload.plain.learn)}`:plan.kind==='research'&&plan.payload.counts?`<p class="sm mute">全市場研究 ${plan.payload.counts.total} 檔：買進 ${plan.payload.counts.buy}、等待價格 ${plan.payload.counts.wait}、觀察 ${plan.payload.counts.watch}。有資金時的優先順序在「機會」頁。</p>`:plan.payload.summary?`<p class="sm mute">${esc(plan.payload.summary)}</p>`:''}${(plan.payload.todo||[]).length?`<p class="sm">${plan.payload.todo.map(t=>'・'+esc(t)).join('<br>')}</p>`:''}<p class="xs mute">AI 分析・${dt(plan.created)}</p></div></div></div>`;
   return `<header class="top"><h1>存股小本</h1>${status(C)}</header>
   <div class="card hero"><div class="l">總資產（持股市值＋可用現金）</div><div class="big n">${money(C.mv+C.cash)}</div>
    <div class="sm n ${ud(C.upl)}">未實現 ${sgn(C.upl)}（${pc(C.pcost?C.upl/C.pcost*100:null)}）</div>
@@ -293,13 +322,17 @@ function auditBox(c){
   const a=c.audit;const pre=(c.metrics&&c.metrics.flags)||[];
   if(!a)return `${pre.length?`<ul class="fl wn">${pre.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`:''}<p class="xs mute">${c.model==='etf'?'ETF 不做個股財報查核，看追蹤指數、費用率、折溢價。':'尚未查核財報（每個交易日收盤後自動查核）。查核前不會成為正式建議。'}</p>`;
   const m=a.metrics||{};
-  const kv=[['財報期間',m.fs_period],['近四季 EPS',m.eps_ttm!=null?m.eps_ttm.toFixed(2)+' 元':null],['前四季 EPS',m.eps_ttm_prev!=null?m.eps_ttm_prev.toFixed(2)+' 元':null],['ROE（財報）',m.roe_real!=null?m.roe_real+'%':null],['毛利率',m.gross_margin!=null?m.gross_margin+'%':null],['業外占稅前',m.nonop_ratio!=null?m.nonop_ratio+'%':null],['負債比',m.debt_ratio!=null?m.debt_ratio+'%':null],['營業現金流',m.ocf_ytd!=null?money(m.ocf_ytd/1e6)+' 百萬（今年累計）':null],['自由現金流',m.fcf_ytd!=null?money(m.fcf_ytd/1e6)+' 百萬':null],['近一年現金股利',m.cash_div_1y!=null?m.cash_div_1y+' 元':null]].filter(x=>x[1]!=null);
-  return `${a.flags.length?`<ul class="fl">${a.flags.map(f=>`<li class="${f.sev?'up':'wn'}">${f.sev?'嚴重：':''}${esc(f.t)}</li>`).join('')}</ul>`:'<p class="sm dn">查核沒有發現異常</p>'}<dl class="kv n">${kv.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="xs mute">查核 ${md(a.date)}・${esc(m.src||'')}・單位 ${esc(m.unit||'元')}</p>`;
+  const kv=[['財報期間',m.fs_period],['近四季 EPS',m.eps_ttm!=null?m.eps_ttm.toFixed(2)+' 元':null],['前四季 EPS',m.eps_ttm_prev!=null?m.eps_ttm_prev.toFixed(2)+' 元':null],['ROE（財報）',m.roe_real!=null?m.roe_real+'%':null],['毛利率',m.gross_margin!=null?m.gross_margin+'%':null],['業外占稅前',m.nonop_ratio!=null?m.nonop_ratio+'%':null],['負債比',m.debt_ratio!=null?m.debt_ratio+'%':null],['營業現金流',m.ocf_ytd!=null?money(m.ocf_ytd/1e6)+' 百萬（今年累計）':null],['自由現金流',m.fcf_ytd!=null?money(m.fcf_ytd/1e6)+' 百萬':null],['近一年現金股利',m.cash_div_1y!=null?m.cash_div_1y+' 元'+((m.div_detail||[]).length?`（${m.div_detail.map(d=>md(d.ex)+' '+d.cash).join('＋')}）`:''):null],['已公告未除息',(m.div_upcoming||[]).length?m.div_upcoming.map(d=>md(d.ex)+' '+d.cash+' 元').join('、'):null]].filter(x=>x[1]!=null);
+  const v=m.val;const corr=m.corr||[];const ck=m.checks||[];
+  const corrH=corr.length?`<p class="sm wn" style="margin-top:8px"><b>數據有誤，已修正</b></p><ul class="corr">${corr.map(c=>`<li>${esc(c.field)}：原始 <s>${esc(c.raw)}</s> → 修正 <b>${esc(c.fixed)}</b><br><span class="xs mute">原因：${esc(c.reason)}</span></li>`).join('')}</ul>`:'';
+  const ckH=ck.length?`<p class="xs mute" style="margin-top:6px">對帳：${ck.map(c=>`${esc(c.item)} 交易所 ${c.raw}／自算 ${c.calc}（${esc(c.how)}）${c.ok?'✓':'✗ 不一致'}`).join('；')}</p>`:'';
+  const vH=v?(v.ok?`<p class="sm" style="margin-top:8px"><b>程式估值（${esc(v.method||'本益比')}）</b>：合理價 ${v.fair_lo}～${v.fair_hi}，中間值 ${v.fair_mid}；買進價 ${v.buy_below} 以下（含安全邊際）${v.zone?`・現在 ${esc(v.zone)}`:''}</p><ul class="fl">${(v.note||[]).map(t=>`<li class="xs">${gl(t)}</li>`).join('')}${v.ind_pe?`<li class="xs">同產業（${esc(v.ind||'')}，${v.ind_n} 家）本益比中位數 ${v.ind_pe} 倍；這檔現在 ${v.pe_now??'—'} 倍</li>`:''}</ul>`:`<p class="sm mute" style="margin-top:8px">程式估值：${esc(v.why||'資料不足')}</p>`):'';
+  return `${corrH}${a.flags.length?`<ul class="fl">${a.flags.map(f=>`<li class="${f.sev?'up':'wn'}">${f.sev?'嚴重：':''}${esc(f.t)}</li>`).join('')}</ul>`:'<p class="sm dn">查核沒有發現異常</p>'}<dl class="kv n">${kv.map(([k,x])=>`<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}</dl>${vH}${ckH}<p class="xs mute">查核 ${md(a.date)}・${esc(m.src||'')}・單位 ${esc(m.unit||'元')}</p>`;
 }
 function pOpp(C){
   const {cur,M}=C;const R=D.research&&D.research.payload||null;const G=R&&R.groups||{};
-  const segs=[['ai','買進'],['wait','等價格'],['watch','觀察'],['out','不適合'],['cand','候選']];
-  const L={ai:cur.filter(a=>BUYS.includes(a.cat)),wait:cur.filter(a=>a.cat==='wait'),watch:cur.filter(a=>a.cat==='watch'),out:[...(G.unfit||[]).map(x=>({...x,k:'不適合我的組合'})),...(G.exclude||[]).map(x=>({...x,k:'排除'}))]};
+  const segs=[['ai','值得買'],['wait','等價格'],['watch','觀察'],['out','不適合'],['cand','候選']];
+  const isW=a=>(a.payload||{}).verdict==='worth_no_cash';const L={ai:cur.filter(a=>BUYS.includes(a.cat)||isW(a)),wait:cur.filter(a=>a.cat==='wait'&&!isW(a)),watch:cur.filter(a=>a.cat==='watch'),out:[...(G.unfit||[]).map(x=>({...x,k:'不適合我的組合'})),...(G.exclude||[]).map(x=>({...x,k:'排除'}))]};
   const cands=D.candidates||[];const researched=new Set([...(D.advice||[]).map(a=>a.code),...Object.values(G).flat().map(x=>x.code)]);
   // 同一檔入選多個模型：合併顯示
   const merged=[];const byCode={};for(const c of cands){if(!byCode[c.code]){byCode[c.code]={...c,models:[]};merged.push(byCode[c.code])}byCode[c.code].models.push(c.model);Object.assign(byCode[c.code].metrics,c.metrics)}
@@ -316,10 +349,10 @@ function pOpp(C){
   }else if(oppSeg==='out'){
     body=`<div class="list" style="margin-top:12px">${L.out.length?L.out.map(x=>`<div class="row"><div class="rt"><b>${esc(x.name)} <span class="mute sm">${esc(x.code)}</span></b><span class="tag">${x.k}</span></div><p class="sm">${esc(x.reason||'')}</p>${x.models?`<p class="xs mute">${esc([].concat(x.models).map(m=>MODEL[m]||m).join('、'))}</p>`:''}</div>`).join(''):`<div class="empty">${R?'這次研究沒有被列為不適合或排除的標的。':'AI 還沒完成全市場研究。'}</div>`}</div>`;
   }else{
-    const E={ai:'目前沒有值得買進的標的。沒有安全邊際就不硬推，現金先留著。',wait:'等待價格名單是空的。AI 研究過、但價格還不夠好的標的會附進場價放在這裡。',watch:'目前沒有長期觀察的標的。'};
+    const E={ai:'目前沒有「值得買」的標的（不管有沒有資金）。沒有安全邊際就不硬推。',wait:'等待價格名單是空的。AI 研究過、但價格還不夠好的標的會附進場價放在這裡。',watch:'目前沒有長期觀察的標的。'};
     body=`<div class="list" style="margin-top:12px">${L[oppSeg].length?L[oppSeg].map(a=>advRow(a,M)).join(''):`<div class="empty">${E[oppSeg]}</div>`}</div>`;
   }
-  const head=R?`<div class="card" style="margin-bottom:12px"><div class="rt"><b>全市場研究</b><span class="tag ai">AI 分析・${dt(D.research.created)}</span></div><p class="sm">${esc(R.summary||'')}</p>
+  const head=R?`<div class="card" style="margin-bottom:12px"><div class="rt"><b>全市場研究</b><span class="tag ai">AI 分析・${dt(D.research.created)}</span></div>${R.plain?`<div class="pl"><p class="q">我現在該怎麼做？</p><p class="a"><b>${gl(R.plain.do)}</b></p><p class="q">為什麼？</p><p class="a">${gl(R.plain.why||'')}</p></div>${learnBox(R.plain.learn)}<details><summary class="more">完整專業分析 ${ic('chev','c')}</summary><p class="sm">${gl(R.summary||'')}</p>${R.portfolio_compare?`<p class="sm"><b>跟現有持股比較</b><br>${gl(R.portfolio_compare)}</p>`:''}</details>`:`<p class="sm">${esc(R.summary||'')}</p>`}
     ${(R.priority||[]).length?`<p class="sm" style="margin-top:10px"><b>有資金時的優先順序</b></p><ol class="fl">${R.priority.map(x=>typeof x==='object'?`<li><b>${esc(x.title)}</b><br><span class="xs mute">${esc(x.detail)}</span></li>`:`<li>${esc(x)}</li>`).join('')}</ol>`:''}
     ${verDiff(D.research).length?`<p class="xs wn" style="margin-top:8px">${verDiff(D.research).join('、')}在研究後有變動，下次 AI 分析會重新確認。</p>`:''}</div>`
     :`<div class="pending" style="margin-bottom:12px">${ic('clock')}<div><b>全市場研究尚未完成</b><p class="sm">規則候選要經過財報查核與 AI 研究，才會分到下面各類。</p></div></div>`;
@@ -473,6 +506,7 @@ function render(){
   $('tabs').firstElementChild.innerHTML=TABS.map(([k,v])=>`<a href="#${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''}>${ic(k)}${v}${k==='home'&&badge?`<span class="dot">${badge}</span>`:''}</a>`).join('');
   document.querySelectorAll('[data-sheet]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();openSheet(b.dataset.sheet,b.dataset.code)});
   document.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async e=>{e.preventDefault();e.stopPropagation();if(!pin){const v=window.prompt('撤銷需要密碼');if(!v)return;pin=v.trim()}b.disabled=true;b.textContent='撤銷中';try{await rpc('sb_trade_undo',{p_pin:pin,p_id:+b.dataset.undo});ls.set('sb_pin',pin);load()}catch(x){if(x.message==='密碼不對'){pin=null;ls.del('sb_pin')}b.textContent=x.message}});
+  document.querySelectorAll('.term').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();let t=$('tip');if(!t){t=document.createElement('div');t.id='tip';t.setAttribute('role','dialog');document.body.appendChild(t)}t.innerHTML=`<b>${esc(b.dataset.t)}</b>${esc(GL[b.dataset.t]||'')}`;t.hidden=false});
   document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{oppSeg=b.dataset.seg;ls.set('sb_opp',oppSeg);render()});
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{candModel=b.dataset.m;render()});
   document.querySelectorAll('#rate [data-r]').forEach(b=>b.onclick=()=>{ls.set('sb_rate',b.dataset.r);render()});
@@ -502,4 +536,5 @@ addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.some(x
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D)load()});
 load();
 }
-</script></body></html>
+</script><script>document.addEventListener('click',e=>{const t=document.getElementById('tip');if(t&&!e.target.closest('.term,#tip'))t.hidden=true},true)</script>
+</body></html>

@@ -1,6 +1,7 @@
 // 每個交易日收盤後由資料庫排程（pg_cron）呼叫：抓行情 → 驗證 → 算持股訊號 → 全市場規則篩選 → 寫回 Supabase → 推播。
 // 同一天已成功就不重跑；行情還沒更新就記錄失敗，等下一次重試。不產生任何 AI 建議（那是 Claude 排程的工作）。
-import { sbw, authed } from './_sb.js';
+import { sbw, sba, authed } from './_sb.js';
+import { auditOne } from './audit.js';
 import { pushPending } from './_push.js';
 
 const UA = { 'user-agent': 'Mozilla/5.0 (stock-book personal tracker)', accept: 'application/json' };
@@ -114,6 +115,10 @@ const MODEL = { value: '價值低估', growth: '營收獲利成長', quality: '�
 function models(T, O, rev, log) {
   const out = { value: [], growth: [], quality: [], recovery: [], etf: [] };
   const R = rev ? rev.map : {};
+  // 同產業本益比中位數（上市＋上櫃、只算 0～100 倍的獲利公司），估值時跟同業比較用
+  const indL = {};
+  for (const pe of [T.pe, O && O.pe]) if (pe) for (const [c, v] of Object.entries(pe)) { const r = R[c]; if (r && r.ind && v && v.pe > 0 && v.pe < 100) (indL[r.ind] = indL[r.ind] || []).push(v.pe); }
+  const indPE = {}; for (const [k, a] of Object.entries(indL)) { a.sort((x, y) => x - y); indPE[k] = { med: +a[Math.floor(a.length / 2)].toFixed(1), n: a.length }; }
   for (const [q, pe] of [[T.q, T.pe], [O ? O.q : {}, O && O.pe]]) {
     for (const [code, x] of Object.entries(q)) {
       if (/^00\d{2,4}[A-Z]?$/.test(code)) {
@@ -134,7 +139,7 @@ function models(T, O, rev, log) {
       if (r && r.yoy > 100) flags.push(`月營收年增 ${r.yoy.toFixed(0)}%，可能低基期`);
       if (r && r.cum > 100) flags.push(`累計營收年增 ${r.cum.toFixed(0)}%`);
       if (v.pe > 0 && v.pe < 5) flags.push(`本益比 ${v.pe} 極低，可能是景氣高峰或一次性獲利`);
-      const m = { close: x.close, pe: v.pe, yld: v.yld, pb: v.pb, roe_est: roe, flags, value_e: Math.round(x.value / 1e6), mkt: x.mkt, ind: r ? r.ind : null, yoy: r && isFinite(r.yoy) ? +r.yoy.toFixed(1) : null, cum: r && isFinite(r.cum) ? +r.cum.toFixed(1) : null };
+      const m = { close: x.close, pe: v.pe, yld: v.yld, pb: v.pb, roe_est: roe, flags, value_e: Math.round(x.value / 1e6), mkt: x.mkt, ind: r ? r.ind : null, yoy: r && isFinite(r.yoy) ? +r.yoy.toFixed(1) : null, cum: r && isFinite(r.cum) ? +r.cum.toFixed(1) : null, ind_pe: r && indPE[r.ind] ? indPE[r.ind].med : null, ind_n: r && indPE[r.ind] ? indPE[r.ind].n : null };
       if (!bad) {
         if (fin ? (v.pb > 0 && v.pb <= 1.2 && v.yld >= 4) : (v.pe > 0 && v.pe <= 15 && v.yld >= 4 && v.pb > 0 && v.pb <= 2))
           out.value.push({ model: 'value', code, name: x.name, score: +(Math.min(v.yld, 10) * 1.5 + (fin ? (1.2 - v.pb) * 8 : (15 - v.pe) * 0.6 + (2 - v.pb) * 2)).toFixed(2), metrics: { ...m, basis: fin ? '金融股用淨值比' : '本益比＋淨值比＋殖利率' } });
@@ -208,30 +213,37 @@ export default async function handler(req, res) {
     for (const h of holds) {
       const m = M[h.code]; if (!m || m.date !== today) continue;
       const w = total ? h.shares * m.close / total * 100 : 0;
-      if (m.pct != null && m.pct <= -5) S(h.code, 'day_drop', 'alert', `${h.name} 今天跌 ${m.pct}%（收 ${m.close}）。先不要恐慌賣出，AI 會在今晚分析是否影響長期持有。`);
-      if (m.dd <= -20) S(h.code, 'dd20', 'alert', `${h.name} 從一年高點 ${m.high52} 回檔 ${m.dd}%。定期定額照扣；AI 會評估是否加碼。`);
-      else if (m.dd <= -10) S(h.code, 'dd10', 'warn', `${h.name} 從一年高點回檔 ${m.dd}%。`);
-      if (h.code === '006208' && w > 65) S(h.code, 'over65', 'warn', `富邦台50 佔持股 ${w.toFixed(0)}%，超過 65%，集中度偏高。`);
-      else if (w > 70) S(h.code, 'over70', 'warn', `${h.name} 佔持股 ${w.toFixed(0)}%，過度集中。`);
+      // 訊號用白話寫：發生什麼事 → 跟你的關係 → 現在要做什麼 → 為什麼
+      const loss = m.chg != null ? Math.round(-m.chg * h.shares) : null;
+      if (m.pct != null && m.pct <= -5) S(h.code, 'day_drop', 'alert', `${h.name} 今天跌 ${Math.abs(m.pct)}%（收 ${m.close}）。這檔占你持股 ${w.toFixed(0)}%${loss ? `，今天帳面少了約 $${loss.toLocaleString()}` : ''}。現在不用賣：單日大跌在長期投資很常見，先確認原因再決定；今晚 AI 會查是公司出問題還是整體市場下跌。`);
+      if (m.dd <= -20) S(h.code, 'dd20', 'alert', `${h.name} 比一年內最高價 ${m.high52} 跌了 ${Math.abs(m.dd)}%（這叫「回撤」）。你每月扣 $${(h.monthly || 0).toLocaleString()}，現在同樣的錢能買到更多股數。不用停扣；今晚 AI 會評估要不要多買。`);
+      else if (m.dd <= -10) S(h.code, 'dd10', 'warn', `${h.name} 比一年內最高價跌了 ${Math.abs(m.dd)}%。對你的影響：帳面獲利變少，但定期定額會買到比較便宜的價格。不用做任何事。`);
+      if (h.code === '006208' && w > 65) S(h.code, 'over65', 'warn', `富邦台50 占你持股 ${w.toFixed(0)}%，超過 65%。台股大跌時，你的資產會跟著跌得比較多。不用賣；之後多的錢先放其他 ETF，讓比例慢慢降下來（這叫「資產再平衡」）。`);
+      else if (w > 70) S(h.code, 'over70', 'warn', `${h.name} 占你持股 ${w.toFixed(0)}%，太集中在一檔。這檔下跌時，你整體資產會受很大影響。先不用賣，新的錢優先放其他標的。`);
     }
     const tx = M.TAIEX;
-    if (tx && tx.dd <= -15) S('TAIEX', 'mkt15', 'alert', `加權指數從一年高點回檔 ${tx.dd}%，市場進入修正。`);
+    if (tx && tx.dd <= -15) S('TAIEX', 'mkt15', 'alert', `台股大盤比一年內高點跌了 ${Math.abs(tx.dd)}%，市場在「修正」（下跌超過一成）。你的 006208、00919 會跟著受影響。不用做任何事：定期定額照扣，下跌時反而買到比較多股數；不要因為害怕而停扣或賣出。`);
     // 等待進場名單：到達 AI 給的觸發價
+    // 到價不等於買進：先馬上重新查核財報，基本面變差就明講不買；沒變差也要等 AI 重新確認投資前提
     for (const wv of st.waits || []) {
       const m = M[wv.code]; const t = Number(wv.payload && wv.payload.trigger_price);
-      if (m && m.date === today && t && m.close <= t) S(wv.code, 'entry', 'alert', `${wv.payload.name || wv.code} 收 ${m.close}，已到 AI 設定的進場價 ${t}。今晚 AI 會重新確認再給買進建議。`);
+      if (!(m && m.date === today && t && m.close <= t)) continue;
+      const nm = wv.name || wv.payload.name || wv.code; let chk = null;
+      try { const v = (T.pe[wv.code] || (O && O.pe && O.pe[wv.code])) || {}; chk = await auditOne({ code: wv.code, name: nm, metrics: { close: m.close, pe: v.pe, yld: v.yld, pb: v.pb } }); await sba('audit', [chk]); } catch (e) { log.push('到價複查失敗 ' + wv.code + '：' + String(e.message || e).slice(0, 60)); }
+      if (chk && chk.severe) S(wv.code, 'entry', 'alert', `${nm} 跌到 ${m.close}，到了先前設定的等待價 ${t}，但重新查財報發現問題：${chk.flags.filter(f => f.sev).map(f => f.t).join('；').slice(0, 120)}。先不要買：股價下跌可能是因為公司變差，不是變便宜。`);
+      else S(wv.code, 'entry', 'warn', `${nm} 跌到 ${m.close}，到了先前設定的等待價 ${t}。財報初步複查${chk ? '沒有發現新的嚴重問題' : '暫時失敗'}。現在先不要下單：今晚 AI 會重新確認買進理由還成立，才會給你價格、股數和金額。`);
     }
     // 建議重新驗證：價格比建議當時變動 8% 以上、或持股剛異動
     for (const a of st.active || []) {
       const m = M[a.code]; if (!m || m.date !== today || !a.price_at) continue;
       const ch = (m.close / Number(a.price_at) - 1) * 100;
-      if (Math.abs(ch) >= 8) S(a.code, 'recheck', 'warn', `${m.name} 收 ${m.close}，比上次 AI 建議時（${a.price_at}）${ch > 0 ? '漲' : '跌'} ${Math.abs(ch).toFixed(1)}%，原建議需要重新驗證。`);
+      if (Math.abs(ch) >= 8) S(a.code, 'recheck', 'warn', `${m.name} 收 ${m.close}，比 AI 上次建議時（${a.price_at}）${ch > 0 ? '漲' : '跌'}了 ${Math.abs(ch).toFixed(1)}%，原本的建議可能不適用了。不用動作，今晚 AI 會用新價格重新判斷。`);
     }
-    for (const c of st.holding_changed || []) S(c, 'recheck_hold', 'info', `${c} 持股剛異動，今晚 AI 會用新的股數重新評估。`);
+    for (const c of st.holding_changed || []) S(c, 'recheck_hold', 'info', `${c} 你的持股剛有變動，今晚 AI 會用新的股數重新計算比例和建議。`);
     // 扣款日前一天提醒（每月 30 號；2 月用月底）
     const t = new Date(today + 'T00:00:00Z'); const dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
     const day = Number((holds.find(h => h.monthly > 0) || {}).dca_day) || 30; const dca = Math.min(day, dim); const gap = dca - t.getUTCDate(); const wd = t.getUTCDay();
-    if (gap === 1 || (wd === 5 && gap >= 1 && gap <= 3)) S(null, 'dca' + dca, 'warn', `${t.getUTCMonth() + 1}/${dca} 定期定額扣款 $${holds.reduce((s, h) => s + h.monthly, 0).toLocaleString()}，請確認帳戶餘額。`);
+    if (gap === 1 || (wd === 5 && gap >= 1 && gap <= 3)) S(null, 'dca' + dca, 'warn', `${t.getUTCMonth() + 1}/${dca} 定期定額扣款 $${holds.reduce((s, h) => s + h.monthly, 0).toLocaleString()}，請確認扣款帳戶有足夠的錢，餘額不足會扣款失敗、這個月就少買一次。`);
 
     // 全市場六種規則模型（只產生候選名單，不是建議；AI 要再深入研究）
     const rev = await revenue();
