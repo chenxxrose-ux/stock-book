@@ -89,7 +89,7 @@ function adjustSplits(h) {
   }
   return h;
 }
-const splitJump = (h, close) => { const last = h[h.length - 1]; if (!last) return close; const r = close / last.close; return r < 0.55 || r > 1.8 ? r : 1; };
+const splitJump = (h, close) => { const last = h[h.length - 1]; if (!last) return 1; const r = close / last.close; return r < 0.55 || r > 1.8 ? r : 1; };
 const ma = (a, n) => a.length >= n ? a.slice(-n).reduce((s, x) => s + x.close, 0) / n : null;
 
 export default async function handler(req, res) {
