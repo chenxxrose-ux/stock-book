@@ -101,9 +101,8 @@ function gate(msg){
   $('gf').onsubmit=async e=>{e.preventDefault();pin=$('gp').value.trim();await load()};
 }
 async function load(){
-  if(!pin)return gate();
-  try{D=await rpc('sb_read',{p_pin:pin});ls.set('sb_pin',pin);render()}
-  catch(e){if(e.message==='密碼不對'){ls.del('sb_pin');gate('密碼不對')}else $('app').innerHTML=`<p class="err">${esc(e.message)}，請稍後重新整理。</p>`}
+  try{D=await rpc('sb_read',{p_pin:pin||''});if(pin)ls.set('sb_pin',pin);render()}
+  catch(e){if(e.message==='密碼不對'){ls.del('sb_pin');gate(pin?'密碼不對':'')}else $('app').innerHTML=`<p class="err">${esc(e.message)}，請稍後重新整理。</p>`}
 }
 // 每一檔最新一筆「仍有效」的 AI 建議
 function current(){
@@ -219,11 +218,12 @@ function render(){
   <h2>排程紀錄</h2>
   <div class="card scroll"><table><tr><th>時間</th><th>工作</th><th>結果</th></tr>${(D.runs||[]).map(r=>`<tr><td>${dt(r.at)}</td><td>${{scan:'收盤掃描',ai_daily:'AI 每日',ai_weekly:'AI 週檢討',selftest:'自我測試'}[r.job]||esc(r.job)}</td><td style="white-space:normal;text-align:left;${r.ok?'':'color:var(--up)'}">${r.ok?'成功':'失敗'}・${esc(r.note||'')}</td></tr>`).join('')}</table></div>
 
-  <p class="note">行情：證交所、櫃買中心（當日收盤）、FinMind（歷史價、股利）。AI 分析由 Claude 排程執行並寫入資料庫，每筆標示時間與來源；規則訊號與候選不是投資建議。所有交易由你自己下單。非專業投資建議。<br><a href="#" id="lo" style="color:inherit">登出</a></p>`;
+  <p class="note">行情：證交所、櫃買中心（當日收盤）、FinMind（歷史價、股利）。AI 分析由 Claude 排程執行並寫入資料庫，每筆標示時間與來源；規則訊號與候選不是投資建議。所有交易由你自己下單。非專業投資建議。<br>純文字版（給 AI 或列印）：<a href="/api/view" style="color:inherit">/api/view</a>${pin?`・<a href="#" id="lo" style="color:inherit">登出</a>`:''}</p>`;
   $('rf').onclick=load;
-  $('lo').onclick=e=>{e.preventDefault();ls.del('sb_pin');pin=null;gate()};
-  $('cf').onsubmit=async e=>{e.preventDefault();const v=Number($('cash').value.replace(/,/g,''));if(!(v>=0))return;try{await rpc('sb_set_cash',{p_pin:pin,p_cash:v});load()}catch(x){alert(x.message)}};
-  $('tf').onsubmit=async e=>{e.preventDefault();const side=$('t_side').value,code=$('t_code').value.trim().toUpperCase(),sh=Number($('t_sh').value),px=Number($('t_px').value);
+  if($('lo'))$('lo').onclick=e=>{e.preventDefault();ls.del('sb_pin');pin=null;load()};
+  const askPin=()=>{if(pin)return true;const v=window.prompt('修改資料需要密碼');if(!v)return false;pin=v.trim();return true};
+  $('cf').onsubmit=async e=>{e.preventDefault();if(!askPin())return;const v=Number($('cash').value.replace(/,/g,''));if(!(v>=0))return;try{await rpc('sb_set_cash',{p_pin:pin,p_cash:v});load()}catch(x){alert(x.message)}};
+  $('tf').onsubmit=async e=>{e.preventDefault();if(!askPin())return;const side=$('t_side').value,code=$('t_code').value.trim().toUpperCase(),sh=Number($('t_sh').value),px=Number($('t_px').value);
     if(!code||!(sh>0)||!(px>0)){$('tmsg').textContent='代號、股數、成交價都要填';return}
     const amt=sh*px,fee=side==='div'?0:Math.max(1,Math.round(amt*0.001425)),tax=side==='sell'?Math.round(amt*(/^00/.test(code)?0.001:0.003)):0;
     try{await rpc('sb_trade_add',{p_pin:pin,p:{date:$('t_date').value,code,side,shares:sh,price:px,fee,tax,advice_id:$('t_adv').value}});load()}catch(x){$('tmsg').textContent='沒存成功：'+x.message}};
