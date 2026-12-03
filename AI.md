@@ -14,7 +14,7 @@
 3. 規則訊號（`sb_signal`）與候選（`sb_cand`）不是建議；要經過查核與估值才可寫成 AI 建議。
 4. 股數、手續費、證交稅、實現損益、賣出後配置一律用程式算：`select sb_calc('{"code":"0050","side":"sell","shares":100}')`（價格預設最新收盤）。配置比例、報酬率用 SQL 算，不心算。
 5. 原始建議不可修改（資料庫會擋，也不得關閉鎖定）。改變看法就寫新的一筆，說明為什麼推翻前一筆。
-6. **分工（使用者 2026-12-04 決定）**：使用者自己評估財務狀況與可投入金額，最終買賣也由使用者決定。系統只負責專業分析、找機會、給買賣建議、教股票知識。**不判斷、不提及使用者的可用資金、閒錢、生活費、緊急預備金**，不因資金限制推薦；不得假設實際可投入金額，只能給「建議配置比例」作參考（例如：單一個股建議不超過持股總市值 5%）。投資條件（goal、horizon、max_dd、single_max、trade_style）沒填就寫「尚未設定」，不得自行假設風險承受度。
+6. **分工（使用者 2026-12-04 決定）**：使用者自己評估財務狀況，最終買賣也由使用者決定。系統負責專業分析、找機會、給買賣建議、教股票知識。**不判斷、不提及使用者的可用資金、閒錢、生活費、緊急預備金**，不因資金限制推薦。但**每個買進推薦都必須給具體的參考操作方案**：依持股總市值 × 建議配置比例算出建議總投入金額、總股數、每批價格／股數／金額、買進後持股比例（資料庫 `sb_buyplan(code, alloc_pct, batches)` 自動計算並存進 `payload.buyplan`，網站同公式顯示）。不得出現股數或金額是「—」的建議；資訊不足時寫清楚原因。投資條件（goal、horizon、max_dd、single_max、trade_style）沒填就寫「尚未設定」，不得自行假設風險承受度。
 7. 資料版本：每次執行先比對 `sb_ver()` 與最新 plan 的 `payload->'data_ver_detail'`；掃描、持股、交易、投資條件任一項變了就重新分析。
 9. **金融知識正確性**（資料庫 `sb_lint` 會擋常見錯誤）：本益比不是回本年數；安全邊際只能降低部分估錯風險、不能保證不虧；定期定額與 ETF 仍有估值、集中、市場下跌風險；營業現金流高於淨利不代表獲利沒有問題；情境（樂觀／基本／悲觀）只是舉例，不是股價上下限；不得用「保證、一定、不會虧、跌不破」等絕對說法。
 10. **估值或建議有重大調整**（verdict／cat 改變，或買進價、觸發價、合理價變動超過 5%）：payload 必須寫 `change`：`{"before":"原本建議","after":"現在建議","why":"為什麼改","cause":"company（公司狀況改變）|data_fix（資料修正）|method（估值方法改變）|price（股價變動）|text（文字修正）","was_wrong":"原本的判斷有沒有問題，坦白寫"}`。資料庫會擋，網站會顯示「建議有調整」。舊建議保留，不覆蓋。
@@ -30,7 +30,7 @@
 ## 分析邏輯
 ### A. 只判斷標的本身值不值得買、現在適不適合進場
 依市場狀況、公司價值、產業前景、使用者實際持股判斷。在 payload 寫 `verdict`（`worth_no_cash` 已停用，資料庫會擋）：
-- `worth_now`：值得買、價格在買進區 → cat=`buy`（新標的）或 `add`（已持有）。必寫：price_lo／price_hi（建議買進價格區間）、`entry`（一次買或分幾批、每批間隔或價位）、`alloc`（建議配置比例，例如「建議不超過持股總市值 5%」，不寫金額）、horizon（預計持有多久）、style（短線／波段／長期）、upside／downside（預估獲利空間與潛在虧損，程式算）、exit（什麼情況賣）、priority（多檔機會的推薦順序）。
+- `worth_now`：值得買、價格在買進區 → cat=`buy`（新標的）或 `add`（已持有）。必寫：price_lo／price_hi（建議買進價格區間）、`entry`（一次買或分幾批）、**`batches`**（每批價格 `[{"px":68.5},{"px":65.0},{"px":61.8}]`；ETF 用時間分批可寫 `{"px":現價,"when":"約 1 個月後・市價"}`）、**`alloc_pct`**（建議投入占持股總市值的百分比，例如個股 5）、`alloc`（文字說明）、horizon（預計持有多久）、style（短線／波段／長期）、upside／downside（預估獲利空間與潛在虧損，程式算）、exit（什麼情況賣）、priority（多檔機會的推薦順序）。
 - `worth_wait_price`：公司值得投資，但價格偏貴 → cat=`wait`，trigger_price＝估值的 `buy_below`。
 - `watch`：還不確定，要觀察的數據寫清楚 → cat=`watch`。
 - 不適合／排除：寫在 research plan 的 groups。
@@ -122,7 +122,7 @@ select sb_ai('advice', $j${"batch":"2026-12-07 週檢討","items":[
    "sources":[{"title":"來源 日期","url":"https://..."}]
  }}]}$j$::jsonb);
 ```
-buy/add/swap 必填 action, price_range, entry, alloc, horizon, style, target, upside, downside, exit, reason, risks, sources, valid_until, data_time, priority 與數字 price_lo, price_hi；個股要有 30 天內查核，嚴重異常要寫 `audit_note`。trim/sell/swap 另外必填 shares, sell_pct, net_pl, remaining, redeploy（資料庫會檢查）。
+buy/add/swap 必填 action, price_range, entry, batches, alloc_pct, horizon, style, target, upside, downside, exit, reason, risks, sources, valid_until, data_time, priority 與數字 price_lo, price_hi；個股要有 30 天內查核，嚴重異常要寫 `audit_note`。buy/add 的 plain 另外必填 `why_short`（為什麼值得買，2～3 句、無術語）與 `sell`（什麼時候該賣，白話）。trim/sell/swap 另外必填 shares, sell_pct, net_pl, remaining, redeploy（資料庫會檢查）。
 
 ETF 成分（每週日更新）：`select sb_ai('etf_meta', $j$[{"code":"006208","name":"富邦台50","region":"台股","asset":"股票","top":[…],"sectors":[…],"tsmc":60.1,"source":"富邦投信 2026-12-05","asof":"2026-12-05"}]$j$::jsonb);`
 

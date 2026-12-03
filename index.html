@@ -1,4 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="build" content="2026120402">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F6F5F2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -59,6 +60,12 @@ p{margin:6px 0 0}
 .kv{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:5px 10px;font-size:14px;margin:10px 0 0}
 .kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
 .kv a{color:var(--navy)}
+.kv.stk{display:block}.kv.stk dt{font-size:12px;margin-top:10px}.kv.stk dd{font-size:14px;line-height:1.6}
+.adv.buy .sub{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.hl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.hl>div{background:var(--soft);border-radius:10px;padding:10px 12px;min-width:0}.hl span{display:block;font-size:12px;color:var(--mute)}.hl b{display:block;font-size:21px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hl.sm2 b{font-size:17px}.hl b small{font-size:13px;font-weight:600}
+.q2{font-size:13px;font-weight:700;margin:14px 0 4px}.a2{margin:0;font-size:15px;line-height:1.65}
+.bp{width:100%;border-collapse:collapse;font-size:14px}.bp th{font-size:12px;font-weight:500;color:var(--mute);text-align:right;padding:4px 0 4px 10px;border-bottom:1px solid var(--line)}.bp th:first-child,.bp td:first-child{text-align:left;padding-left:0}.bp td{text-align:right;padding:7px 0 7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.bp td small{display:block;font-size:11px;color:var(--mute)}.bp tfoot td{font-weight:700;border-bottom:0}
+@media (max-width:360px){.hl b{font-size:15px}.hl b small{font-size:12px}.hl.sm2 b{font-size:15px}.hl>div{padding:8px 10px}.bp{font-size:13px}.bp td,.bp th{padding-left:6px}}
 details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-marker{display:none}
 .more{display:inline-flex;align-items:center;min-height:32px;font-size:13px;color:var(--navy);margin-top:4px}
 details[open]>summary .c{transform:rotate(90deg)}
@@ -220,13 +227,14 @@ const taxNote=code=>/B$/.test(code)?'債券 ETF 證交稅停徵至 2026/12/31':/
 
 // ---------- 小元件 ----------
 const status=C=>C.scanOK?`<span class="st ok">${ic('ok')}${md(C.fresh)} 收盤已更新</span>`:`<span class="st bad">${ic('warn')}${C.lastScan&&!C.lastScan.ok?'最近更新失敗':'行情未更新'}${C.fresh?`・最新 ${md(C.fresh)}`:''}</span>`;
-function advDetail(a,m){
+function advDetail(a,m,flat){
   const p=a.payload||{};
   const rows=[['操作',p.action],['優先度',p.priority],['買賣價格',p.price_range],['建議配置',p.alloc],['股數',p.shares],['進場方式',p.entry],['持有期間',p.horizon],['類型',p.style],['合理價',p.fair_value],['估值依據',p.valuation],['推估的假設與限制',p.assumptions],['跟現有持股比較',p.portfolio_compare],['目標價',p.target],['潛在報酬',p.upside],['潛在虧損',p.downside],['停利停損',p.exit],['賣出後資金',p.redeploy],['剩餘持股',p.remaining],['預估淨損益',p.net_pl],['理由',p.reason],['主要風險',p.risks],
     ...(p.scenarios?[...Object.entries(p.scenarios).map(([k,v])=>[k+'情境',v]),['情境說明','情境只是舉例，用來想像不同結果；不是股價的上限或下限，實際可能比悲觀情境更差，也可能比樂觀情境更好。']]:[]),['觸發價',p.trigger_price||null],['信心',p.confidence],['有效期限',p.valid_until?md(p.valid_until):null],['資料時間',p.data_time],...((p.corrections||[]).map(c=>['數據修正',`${c.field}：原始 ${c.raw} → 修正 ${c.fixed}（${c.reason}）`]))].filter(r=>r[1]!=null&&r[1]!=='');
   const src=(p.sources||[]).map(s=>typeof s==='string'?esc(s):`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title||s.url)}</a>`).join('<br>');
   const now=m&&N(m.close);
-  return `<details><summary class="more">完整專業分析 ${ic('chev','c')}</summary><dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${src?`<dt>資料來源</dt><dd>${src}</dd>`:''}<dt>建議時間</dt><dd>${dt(a.created)}・當時 ${a.price_at??'—'}${now&&a.price_at?`・之後 <span class="${ud(now-a.price_at)}">${pc((now/a.price_at-1)*100)}</span>`:''}</dd></dl></details>`;
+  const body=`<dl class="kv stk">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${src?`<dt>資料來源</dt><dd>${src}</dd>`:''}<dt>建議時間</dt><dd>${dt(a.created)}・當時 ${a.price_at??'—'}${now&&a.price_at?`・之後 <span class="${ud(now-a.price_at)}">${pc((now/a.price_at-1)*100)}</span>`:''}</dd></dl>`;
+  return flat?`<p class="q2">完整專業分析</p>${body}`:`<details><summary class="more">完整專業分析 ${ic('chev','c')}</summary>${body}</details>`;
 }
 const VERD={worth_now:['值得買進','buy'],worth_no_cash:['值得買進','buy'],worth_wait_price:['值得投資・等合理價',''],watch:['觀察','']};
 const vTag=a=>{const v=VERD[(a.payload||{}).verdict];return v?`<span class="tag ${v[1]}">${v[0]}</span>`:catTag(a.cat)};
@@ -236,7 +244,41 @@ const learnBox=L=>(L||[]).length?`<details class="learn"><summary>今天學一�
 const CAUSE={company:'公司狀況改變',data_fix:'資料修正',method:'估值方法改變',price:'股價變動',text:'文字修正'};
 const chgBox=c=>c?`<details class="chg"><summary>建議有調整・${esc(CAUSE[c.cause]||c.cause||'')} ${ic('chev','c')}</summary><dl class="kv"><dt>原本</dt><dd>${gl(c.before||'')}</dd><dt>現在</dt><dd>${gl(c.after||'')}</dd><dt>為什麼</dt><dd>${gl(c.why||'')}</dd>${c.was_wrong?`<dt>原判斷</dt><dd>${gl(c.was_wrong)}</dd>`:''}</dl></details>`:'';
 const catTag=c=>`<span class="tag ${BUYS.includes(c)?'buy':SELLS.includes(c)?'sell':''}">${CAT[c]||c}</span>`;
+// 買進參考方案：依持股總市值 × 建議配置比例算總投入，再平均分到各批（每批股數無條件捨去）；資料庫 sb_buyplan 用同一公式
+const mvNow=()=>{const M=D.market||{};return (D.holdings||[]).reduce((s,h)=>{const m=M[h.code];return s+(m&&m.close?N(h.shares)*N(m.close):0)},0)};
+const m2=n=>(n<0?'−':'')+'NT$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(+n.toFixed(2))?0:2,maximumFractionDigits:2});
+function buyPlan(a,M){
+  const p=a.payload||{};const B=p.batches,pct=N(p.alloc_pct);if(!Array.isArray(B)||!B.length||!(pct>0))return null;
+  const m=M[a.code],now=m&&N(m.close);const mv=mvNow();if(!(mv>0))return null;
+  const total=Math.max(1000,Math.round(mv*pct/100/1000)*1000);
+  const rows=B.map((b,i)=>{const px=N(b.px)??now;const amt=N(b.amt)??total/B.length;const sh=px>0?Math.floor(amt/px):0;return{i,px,sh,cost:+(sh*px).toFixed(2),when:b.when||''}});
+  const sh=rows.reduce((s,r)=>s+r.sh,0),cost=+rows.reduce((s,r)=>s+r.cost,0).toFixed(2);
+  const h=(D.holdings||[]).find(x=>x.code===a.code);const own=h&&now?N(h.shares)*now:0;
+  return{total,rows,sh,cost,pct,now,after:(own+cost)/(mv+cost)*100,mv};
+}
+const NUM=['第一批','第二批','第三批','第四批','第五批','第六批'];
+function buyCard(a,M){
+  const p=a.payload||{},pl=p.plain||{},P=buyPlan(a,M);
+  const head=`<div class="rt"><b>${esc(a.name)} <span class="mute sm">${esc(a.code)}</span></b>${vTag(a)}</div><p class="sub">${[p.style&&!String(p.horizon||'').startsWith(p.style)&&(p.style+'投資'),p.horizon,P&&P.rows.length>1?'分批買進':'一次買進'].filter(Boolean).map(esc).join('・')}</p>`;
+  if(!P)return `${head}<p class="do">${gl(pl.do||p.action||'')}</p><p class="sm wn">還不能給股數與金額：${esc(!(mvNow()>0)?'持股行情缺漏，無法算持股總市值':'這筆建議沒有分批價格或配置比例')}。下一次 AI 分析會補上。</p>${advMore(a,M)}`;
+  return `${head}
+   <div class="hl"><div><span>建議總投入</span><b class="n"><small>約 </small>${money(P.total)}</b></div><div><span>目前股價</span><b class="n">${P.now!=null?'NT$'+pxf(a.code,P.now):'—'}</b></div></div>
+   <p class="q2">分批買進計畫</p>
+   <table class="bp n"><thead><tr><th>批次</th><th>價格</th><th>股數</th><th>金額（元）</th></tr></thead><tbody>
+   ${P.rows.map(r=>`<tr><td>${NUM[r.i]||('第'+(r.i+1)+'批')}${r.when?`<small>${esc(r.when)}</small>`:''}</td><td>${pxf(a.code,r.px)}</td><td>${r.sh.toLocaleString()} 股</td><td>${m2(r.cost).replace('NT$','')}</td></tr>`).join('')}
+   </tbody><tfoot><tr><td>合計</td><td></td><td>${P.sh.toLocaleString()} 股</td><td>${m2(P.cost).replace('NT$','')}</td></tr></tfoot></table>
+   <p class="xs mute" style="margin:6px 0 0">依持股總市值 ${money(P.mv)} × ${P.pct}% 估算；買完約占持股 ${P.after.toFixed(1)}%。未含手續費，每批買進前要重新確認公司狀況。參考方案，買不買、買多少由你決定。</p>
+   ${p.upside||p.downside?`<div class="hl sm2"><div><span>預估獲利</span><b class="n ${/^\+?\d/.test(String(p.upside||''))?'up':''}">${esc(String(p.upside||'—').split('（')[0])}</b></div><div><span>潛在虧損</span><b class="n ${/^[-−]\d/.test(String(p.downside||''))?'dn':''}">${esc(String(p.downside||'—').split('（')[0])}</b></div></div>`:''}
+   <p class="q2">為什麼值得買？</p><p class="a2">${gl(pl.why_short||pl.why||'')}</p>
+   <p class="q2">什麼時候該賣？</p><p class="a2">${gl(pl.sell||p.exit||'')}</p>
+   ${chgBox(p.change)}${advMore(a,M)}`;
+}
+// 完整專業分析與投資教學：預設收合
+function advMore(a,M){const p=a.payload||{},pl=p.plain||{};
+  return `<details class="more2"><summary class="more">完整專業分析與投資教學 ${ic('chev','c')}</summary>${pl.how?`<p class="q2">怎麼操作</p><p class="a2">${gl(pl.how)}</p>`:''}${pl.risk?`<p class="q2">可能出錯的地方</p><p class="a2">${gl(pl.risk)}</p>`:''}${learnBox(pl.learn)}${advDetail(a,M[a.code],true)}</details>
+   <div class="rm"><span>AI 分析・${dt(a.created)}</span><span>${a.valid_until?'有效至 '+md(a.valid_until):''}</span></div>`}
 function advRow(a,M){
+  if(BUYS.includes(a.cat)&&(a.payload||{}).batches)return `<div class="row adv buy">${buyCard(a,M)}</div>`;
   // 固定閱讀順序：1 操作結論 → 2 具體操作 → 3 白話理由 → 4 風險 → 5 學一點 → 6 完整專業分析（後兩層預設收起）
   const p=a.payload||{},m=M[a.code],pl=p.plain;
   const lo=N(p.price_lo),hi=N(p.price_hi);
@@ -253,7 +295,7 @@ function advBody(a,M,range,theo,ops){
   const p=a.payload||{},m=M[a.code],pl=p.plain;
   if(!ops){ops=[['現價',m&&m.close!=null?`${pxf(a.code,m.close)}（${md(m.date)}）`:null],['持有',p.horizon],['何時賣',p.exit]].filter(x=>x[1]!=null&&x[1]!=='');}
   return `<p class="do">${gl(pl?pl.do:(p.action||CAT[a.cat]||''))}</p>${chgBox(p.change)}
-   ${ops.length?`<dl class="kv n">${ops.map(([k,v])=>`<dt>${k}</dt><dd${k?'':' class="xs mute"'}>${gl(v)}</dd>`).join('')}</dl>`:''}
+   ${ops.length?`<dl class="kv n${ops.some(x=>String(x[1]).length>22)?" stk":""}">${ops.map(([k,v])=>`<dt>${k}</dt><dd${k?'':' class="xs mute"'}>${gl(v)}</dd>`).join('')}</dl>`:''}
    ${pl&&pl.how?`<p class="sm" style="margin-top:6px">${gl(pl.how)}</p>`:''}
    ${pl?`<div class="pl"><p class="q">為什麼</p><p class="a">${gl(pl.why)}</p><p class="q">可能出錯的地方</p><p class="a">${gl(pl.risk)}</p></div>`:''}
    ${pl?learnBox(pl.learn):''}${advDetail(a,m)}
@@ -282,7 +324,7 @@ const todo=(t,b)=>`<div class="calm" style="padding:0">${ic('clock','wn')}<div><
 // ---------- 首頁 ----------
 function pHome(C){
   const {rows,M,cur,plan}=C;
-  const acts=cur.filter(a=>[...BUYS,...SELLS,'pause','adjust'].includes(a.cat));
+  const acts=cur.filter(a=>[...BUYS,...SELLS,'pause','adjust'].includes(a.cat)).sort((x,y)=>(N(x.payload&&x.payload.priority)??99)-(N(y.payload&&y.payload.priority)??99));
   const sig=(D.signals||[]).filter(s=>s.date===C.fresh&&s.level!=='info');
   const opps=cur.filter(a=>a.cat==='buy'||a.cat==='wait').slice(0,3);
   const need=rows.filter(r=>{const a=cur.find(x=>x.code===r.code);return a&&!['hold','dca'].includes(a.cat)});
@@ -350,7 +392,7 @@ function auditBox(c){
 function pOpp(C){
   const {cur,M}=C;const R=D.research&&D.research.payload||null;const G=R&&R.groups||{};
   const segs=[['ai','值得買'],['wait','等價格'],['watch','觀察'],['out','不適合'],['cand','候選']];
-  const isW=a=>(a.payload||{}).verdict==='worth_no_cash';const L={ai:cur.filter(a=>BUYS.includes(a.cat)||isW(a)),wait:cur.filter(a=>a.cat==='wait'&&!isW(a)),watch:cur.filter(a=>a.cat==='watch'),out:[...(G.unfit||[]).map(x=>({...x,k:'不適合我的組合'})),...(G.exclude||[]).map(x=>({...x,k:'排除'}))]};
+  const isW=a=>(a.payload||{}).verdict==='worth_no_cash';const L={ai:cur.filter(a=>BUYS.includes(a.cat)||isW(a)).sort((x,y)=>(N(x.payload&&x.payload.priority)??99)-(N(y.payload&&y.payload.priority)??99)),wait:cur.filter(a=>a.cat==='wait'&&!isW(a)),watch:cur.filter(a=>a.cat==='watch'),out:[...(G.unfit||[]).map(x=>({...x,k:'不適合我的組合'})),...(G.exclude||[]).map(x=>({...x,k:'排除'}))]};
   const cands=D.candidates||[];const researched=new Set([...(D.advice||[]).map(a=>a.code),...Object.values(G).flat().map(x=>x.code)]);
   // 同一檔入選多個模型：合併顯示
   const merged=[];const byCode={};for(const c of cands){if(!byCode[c.code]){byCode[c.code]={...c,models:[]};merged.push(byCode[c.code])}byCode[c.code].models.push(c.model);Object.assign(byCode[c.code].metrics,c.metrics)}
@@ -549,5 +591,10 @@ addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.some(x
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D)load()});
 load();
 }
-</script><script>document.addEventListener('click',e=>{const t=document.getElementById('tip');if(t&&!e.target.closest('.term,#tip'))t.hidden=true},true)</script>
+</script><script>document.addEventListener('click',e=>{const t=document.getElementById('tip');if(t&&!e.target.closest('.term,#tip'))t.hidden=true},true)
+// 新版自動更新：回到 App 或開啟時檢查線上版本，不同就重新載入（避免 iPhone 主畫面 App 停在舊版）
+;(function(){const cur=(document.querySelector('meta[name=build]')||{}).content;if(location.protocol==='file:')return;
+  const chk=()=>fetch('/?b='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/name="build" content="([^"]+)"/);if(m&&m[1]!==cur&&!sessionStorage.getItem('sb_up_'+m[1])){sessionStorage.setItem('sb_up_'+m[1],'1');location.reload()}}).catch(()=>{});
+  chk();document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});})();
+</script>
 </body></html>
