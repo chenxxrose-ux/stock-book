@@ -41,7 +41,7 @@ export async function auditOne(c) {
   const lq = Number(eps[eps.length - 1].value);
   out.eps_jump = avgB && avgB > 0 ? +(lq / avgB).toFixed(1) : null;
   if (out.eps_jump != null && out.eps_jump >= 2.5) F(`最新一季 EPS 是去年平均的 ${out.eps_jump} 倍，可能處於景氣高峰，本益比會失真`, out.eps_jump >= 4);
-  if (avgB != null && avgB <= 0 && lq > 0) F('去年同期虧損、今年轉盈，低本益比可能只是基期效應', false);
+  if (avgB != null && avgB <= 0 && lq > 0) F(`去年同期平均虧損、最新一季 EPS ${lq}，屬景氣循環轉盈，低本益比是高峰獲利造成的`, lq >= 1);
   const r4 = sum(rev, 4), g4 = sum(gp, 4); out.gross_margin = r4 ? pct(g4 / r4) : null;
   // 資產負債
   const lastBS = bs.length ? bs.map(r => r.date).sort().pop() : null; const bv = t => { const r = bs.find(x => x.date === lastBS && x.type === t); return r ? Number(r.value) : null; };
@@ -59,7 +59,7 @@ export async function auditOne(c) {
     const yr = lastCF.slice(0, 4); const niY = ni.filter(r => r.date.startsWith(yr) && r.date <= lastCF).reduce((s, r) => s + Number(r.value), 0);
     out.ocf_ytd = Math.round(ocf); out.capex_ytd = capex != null ? Math.round(capex) : null; out.fcf_ytd = capex != null ? Math.round(ocf + Math.min(0, capex)) : null;
     out.ocf_to_ni = niY > 0 ? pct(ocf / niY) : null;
-    if (ocf < 0) F('今年累計營業現金流為負，獲利沒有變成現金', true);
+    if (ocf < 0) /建材營造/.test(m.ind || '') ? F('今年累計營業現金流為負（營建業買地、在建工程常見，需看推案與預售）') : F('今年累計營業現金流為負，獲利沒有變成現金', true);
     else if (out.ocf_to_ni != null && out.ocf_to_ni < 50) F(`營業現金流只有淨利的 ${out.ocf_to_ni}%`);
     if (out.fcf_ytd != null && out.fcf_ytd < 0) F('今年累計自由現金流為負');
   } else F('查無現金流量表');
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
   const limit = Math.min(15, Number(req.query.limit) || 10);
   const t0 = Date.now(); const done = [], fail = [];
   try {
-    const todo = req.query.codes ? req.query.codes.split(',').map(code => ({ code, name: code, metrics: {} })) : await sba('todo', { limit });
+    const todo = req.query.codes ? req.query.codes.split(',').map(code => ({ code, name: code, metrics: {} })) : await sba('todo', { limit, force: req.query.force === '1' });
     for (const c of todo) {
       if (Date.now() - t0 > 45000) break;
       try { done.push(await auditOne(c)); } catch (e) { fail.push(`${c.code} ${String(e.message || e).slice(0, 60)}`); }
