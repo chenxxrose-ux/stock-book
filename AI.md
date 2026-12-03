@@ -17,6 +17,11 @@
 7. 每個建議都考慮：使用者每月定期定額 14,000、`sb_cfg` 的 `cash`（可用現金）、現有配置集中度（台股與半導體偏重）。
 8. 至少兩個可靠來源交叉查核（證交所、公開資訊觀測站、櫃買中心、公司法說、主流財經媒體）。
 
+12. 所有金額、股數、手續費、證交稅、實現損益、交易後配置一律用 `select sb_calc('{"code":"2330","side":"buy","price":1000,"amount":14000}')`（或 shares）計算，不要心算。配置比例、預估報酬也用 SQL 算。
+13. 個股買進／加碼／換股前必須有 30 天內的 `sb_audit` 查核（`/api/audit` 每個交易日 17:50 起自動跑，也可 `select sb_call('/api/audit?codes=2330,2454')`）。有嚴重異常（severe）時要在 payload 寫 `audit_note` 說明查核結論，資料庫會檢查。殖利率異常、營收低基期、景氣高峰、業外收益、減資分割、負債與現金流都要看。估算 ROE（淨值比 ÷ 本益比）不得當成財報 ROE。
+14. 投資條件（`sb_cfg` settings：goal、horizon、monthly_budget、max_dd、emergency、single_max、trade_style）沒填就寫「尚未設定」並用保守做法，不得自行假設。不建議挪用生活費或緊急預備金；可用現金 0 時只給「有資金時」的優先計畫。
+15. 資料版本：寫入時資料庫會自動附上 `data_ver`。每次執行先比對 `sb_ver()` 與最新 plan 的 `payload->'data_ver_detail'`；掃描、持股、交易、現金、投資條件任何一項變了，就要重新分析，不能只看行情日期。
+
 ## 讀資料
 ```sql
 select * from sb_holding;
@@ -26,7 +31,10 @@ select model, code, name, score, metrics from sb_cand where date = (select max(d
 select * from sb_snapshot order by date desc limit 30;
 select * from sb_etf_meta;
 select * from sb_trade where not void order by date desc limit 20;
-select v from sb_cfg where k='settings';  -- 手續費折扣、風險屬性、目標、年限、緊急預備金
+select v from sb_cfg where k='settings';  -- 投資條件與手續費
+select sb_ver();  -- 目前資料版本
+select payload->'data_ver_detail' from sb_plan order by created desc limit 1;  -- 上次分析用的版本
+select code, date, flags, severe, metrics from sb_audit where date > current_date-30;
 -- 最近 14 天 AI 已研究過的代號（避免重複研究）
 select distinct code from sb_advice where created > now() - interval '14 days';
 select * from sb_run order by at desc limit 5;
@@ -108,3 +116,15 @@ insert into sb_run(job, ok, data_date, note) values ('ai_daily', true, current_d
 4. 更新 `sb_etf_meta`（持股 ETF 前十大、產業、台積電權重）。
 5. 寫 weekly plan（headline、points、next_week、allocation 目標配置，並說明再平衡優先用新資金與定期定額調整，不輕易賣出）。美元債券 ETF 不是緊急預備金。
 6. 記 ai_weekly，並在討論串用 5 行內摘要（結論先講）。
+
+## 全市場研究（kind = research，候選大幅更新或使用者要求時）
+1. 合併重複入選多模型的股票，看查核結果與持股、年限、資金、配置。
+2. 分五類：buy（值得買進）、wait（等待合理價格，給 trigger_price）、watch（長期觀察）寫進 `sb_ai('advice')`；不適合與排除寫在 research plan：
+```sql
+select sb_ai('plan', $j${"kind":"research","no_trade":true,"payload":{
+  "summary":"兩三句結論",
+  "priority":["有資金時第 1 優先：…（金額用 sb_calc 算）"],
+  "groups":{"unfit":[{"code":"3260","name":"威剛","models":["growth"],"reason":"…"}],
+            "exclude":[{"code":"5314","name":"世紀","models":["quality"],"reason":"…"}]}}}$j$::jsonb);
+insert into sb_run(job, ok, data_date, note) values ('ai_research', true, current_date, '研究 N 檔：買進 a、等待 b、觀察 c、不適合 d、排除 e');
+```
