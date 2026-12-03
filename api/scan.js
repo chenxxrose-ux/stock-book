@@ -125,16 +125,21 @@ function models(T, O, rev, log) {
       if (!/^\d{4}$/.test(code) || !pe) continue;
       const v = pe[code]; const r = R[code];
       if (!v || !(x.close > 10) || !(x.value >= 5e7)) continue;
-      if (v.yld > 25 || (r && (r.yoy > 1000 || r.cum > 1000))) continue; // 殖利率或營收年增異常（特殊股利、基期過低），資料不可直接比較
       const fin = (r && /金融|保險/.test(r.ind)) || /^28/.test(code);
       const bad = r && isFinite(r.cum) && r.cum <= -20; // 營收累計衰退兩成以上，視為基本面轉差
-      const roe = v.pe > 0 && v.pb > 0 ? +(v.pb / v.pe * 100).toFixed(1) : null;
-      const m = { close: x.close, pe: v.pe, yld: v.yld, pb: v.pb, roe, value_e: Math.round(x.value / 1e6), mkt: x.mkt, ind: r ? r.ind : null, yoy: r && isFinite(r.yoy) ? +r.yoy.toFixed(1) : null, cum: r && isFinite(r.cum) ? +r.cum.toFixed(1) : null };
+      const roe = v.pe > 0 && v.pb > 0 ? +(v.pb / v.pe * 100).toFixed(1) : null; // 估算值（淨值比 ÷ 本益比），不是財報 ROE
+      // 異常值只標記、不刪除；要經 /api/audit 查核
+      const flags = [];
+      if (v.yld > 15) flags.push(`殖利率 ${v.yld}% 異常偏高`);
+      if (r && r.yoy > 100) flags.push(`月營收年增 ${r.yoy.toFixed(0)}%，可能低基期`);
+      if (r && r.cum > 100) flags.push(`累計營收年增 ${r.cum.toFixed(0)}%`);
+      if (v.pe > 0 && v.pe < 5) flags.push(`本益比 ${v.pe} 極低，可能是景氣高峰或一次性獲利`);
+      const m = { close: x.close, pe: v.pe, yld: v.yld, pb: v.pb, roe_est: roe, flags, value_e: Math.round(x.value / 1e6), mkt: x.mkt, ind: r ? r.ind : null, yoy: r && isFinite(r.yoy) ? +r.yoy.toFixed(1) : null, cum: r && isFinite(r.cum) ? +r.cum.toFixed(1) : null };
       if (!bad) {
         if (fin ? (v.pb > 0 && v.pb <= 1.2 && v.yld >= 4) : (v.pe > 0 && v.pe <= 15 && v.yld >= 4 && v.pb > 0 && v.pb <= 2))
-          out.value.push({ model: 'value', code, name: x.name, score: +(v.yld * 1.5 + (fin ? (1.2 - v.pb) * 8 : (15 - v.pe) * 0.6 + (2 - v.pb) * 2)).toFixed(2), metrics: { ...m, basis: fin ? '金融股用淨值比' : '本益比＋淨值比＋殖利率' } });
+          out.value.push({ model: 'value', code, name: x.name, score: +(Math.min(v.yld, 10) * 1.5 + (fin ? (1.2 - v.pb) * 8 : (15 - v.pe) * 0.6 + (2 - v.pb) * 2)).toFixed(2), metrics: { ...m, basis: fin ? '金融股用淨值比' : '本益比＋淨值比＋殖利率' } });
         if (!fin && roe >= 15 && v.pe <= 25 && v.yld >= 2 && x.value >= 1e8)
-          out.quality.push({ model: 'quality', code, name: x.name, score: +(roe + v.yld - v.pe / 5).toFixed(2), metrics: m });
+          out.quality.push({ model: 'quality', code, name: x.name, score: +(roe + Math.min(v.yld, 10) - v.pe / 5).toFixed(2), metrics: m });
       }
       if (r && v.pe > 0 && v.pe <= 35 && r.yoy >= 20 && r.cum >= 15 && r.yoy < 500)
         out.growth.push({ model: 'growth', code, name: x.name, score: +(Math.min(r.cum, 100) + Math.min(r.yoy, 100) / 2 - v.pe / 2).toFixed(2), metrics: m });
@@ -237,7 +242,7 @@ export default async function handler(req, res) {
       try {
         const h = await history(c.code, from); if (h.length < 120) continue;
         const hi = Math.max(...h.slice(-250).map(x => x.close)); const close = c.metrics.close; const dd = (close / hi - 1) * 100;
-        if (dd <= -15) cands.push({ model: 'pullback', code: c.code, name: c.name, score: +(-dd + c.metrics.roe).toFixed(2), metrics: { ...c.metrics, high52: hi, dd: +dd.toFixed(1), ma60: ma(h, 60) } });
+        if (dd <= -15) cands.push({ model: 'pullback', code: c.code, name: c.name, score: +(-dd + c.metrics.roe_est).toFixed(2), metrics: { ...c.metrics, high52: hi, dd: +dd.toFixed(1), ma60: ma(h, 60) } });
       } catch {}
     }
     const nC = new Set(cands.map(c => c.code)).size;

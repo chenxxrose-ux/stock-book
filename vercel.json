@@ -1,1 +1,1 @@
-{ "functions": { "api/scan.js": { "maxDuration": 60 } }, "headers": [ { "source": "/(.*)", "headers": [ { "key": "X-Robots-Tag", "value": "noindex" } ] } ] }
+{ "functions": { "api/scan.js": { "maxDuration": 60 }, "api/audit.js": { "maxDuration": 60 } }, "headers": [ { "source": "/(.*)", "headers": [ { "key": "X-Robots-Tag", "value": "noindex" } ] } ] }

@@ -13,15 +13,17 @@ export async function pushPending() {
   const act = (u.advice || []).filter(a => !['hold', 'watch', 'dca'].includes(a.cat));
   if (act.length) msgs.push({ title: 'AI 投資建議：' + act.map(a => `${CAT[a.cat]} ${a.name}`).join('、').slice(0, 60), body: act.map(a => `${CAT[a.cat]} ${a.name} ${a.code}：${a.payload.action || ''}`).join('\n').slice(0, 300) });
   for (const p of u.plans || []) if (p.kind === 'weekly') msgs.push({ title: '本週投資計畫出爐', body: (p.payload.headline || (p.no_trade ? '本週無須交易' : '有操作建議')).slice(0, 200) });
-  let sent = 0; const gone = [];
+  let sent = 0; const gone = [], errs = [];
   if (msgs.length && u.subs.length) {
     webpush.setVapidDetails('https://stockbook-tw.vercel.app', VAPID_PUBLIC, process.env.VAPID_PRIVATE);
     for (const s of u.subs) for (const m of msgs) {
       try { await webpush.sendNotification(s, JSON.stringify(m), { TTL: 86400, urgency: 'high' }); sent++; }
-      catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { gone.push(s.endpoint); break; } }
+      catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { gone.push(s.endpoint); break; } errs.push(String(e.statusCode || e.message || e).slice(0, 60)); }
     }
   }
   // 沒有訂閱時不標記已推，等訂閱後補推
   if (u.subs.length || gone.length) await sbw('pushed', { signals: (u.signals || []).map(s => s.id), advice: (u.advice || []).map(a => a.id), plans: (u.plans || []).map(p => p.id), gone });
-  return { messages: msgs.length, subs: u.subs.length, sent, gone: gone.length };
+  // 推播結果寫進排程紀錄：沒有訂閱、全部失敗都要看得到
+  if (msgs.length && u.subs.length) await sbw('run', { job: 'push', ok: sent > 0 && !errs.length, data_date: null, note: !u.subs.length ? `有 ${msgs.length} 則通知待送，但還沒有手機開啟通知（保留到開啟後補送）` : `送出 ${sent} 則${errs.length ? `；失敗 ${errs.length}（${[...new Set(errs)].join('、')}）` : ''}${gone.length ? `；${gone.length} 支手機已取消訂閱` : ''}` });
+  return { messages: msgs.length, subs: u.subs.length, sent, gone: gone.length, errors: errs.length };
 }
