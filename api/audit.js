@@ -82,7 +82,7 @@ export default async function handler(req, res) {
   const limit = Math.min(15, Number(req.query.limit) || 10);
   const t0 = Date.now(); const done = [], fail = [];
   try {
-    const todo = req.query.codes ? req.query.codes.split(',').map(code => ({ code, name: code, metrics: {} })) : await sba('todo', { limit, force: req.query.force === '1' });
+    const todo = req.query.codes ? await sba('todo', { codes: String(req.query.codes).split(',').filter(c => /^[0-9A-Z]{4,6}$/.test(c)).slice(0, 15) }) : await sba('todo', { limit, force: req.query.force === '1' });
     for (const c of todo) {
       if (Date.now() - t0 > 45000) break;
       try { done.push(await auditOne(c)); } catch (e) { fail.push(`${c.code} ${String(e.message || e).slice(0, 60)}`); }
