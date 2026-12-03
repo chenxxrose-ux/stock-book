@@ -45,7 +45,7 @@ export function valuation(out, m, per) {
   let g = v.growth == null ? 0 : Math.max(-20, Math.min(15, v.growth / 2));
   if (m.cum != null && m.cum < -10) { g = Math.min(g, Math.max(-20, m.cum / 2)); v.note.push(`今年累計營收衰退 ${m.cum}%，未來獲利往下估`); }
   v.eps_basis = +basis.toFixed(2); v.eps_basis_name = basisName; v.eps_fwd_est = +(basis * (1 + g / 100)).toFixed(2); v.fwd_growth_used = +g.toFixed(1);
-  v.note.push(`未來一年 EPS 用近四季成長率 ${v.growth ?? '—'}% 的一半推估（上限 15%、下限 -20%），不是分析師預估`);
+  v.note.push(`未來一年 EPS 是簡化推估：用近四季成長率 ${v.growth ?? '—'}% 的一半往前推（上限 15%、下限 -20%）。沒有考慮景氣、匯率、新產品與一次性損益，不是分析師預估；EPS 差 10%，合理價也差約 10%`);
   // 倍數：先看自己過去 5 年的本益比區間；同業中位數只用來壓低過高的倍數
   let lo, mid, hi;
   if (v.hist_p50) { lo = v.hist_p20; mid = v.hist_p50; hi = v.hist_p80; v.note.push(`倍數用自己過去 ${v.hist_years} 年本益比：便宜 ${lo}、合理 ${mid}、偏貴 ${hi} 倍（20／50／80 百分位）`); }

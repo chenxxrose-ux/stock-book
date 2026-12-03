@@ -12,10 +12,13 @@
 1. 先讀資料庫，再查證，再寫入。查不到寫「查無」，不得捏造。至少兩個可靠來源交叉查核（證交所、公開資訊觀測站、櫃買中心、公司法說、主流財經媒體），來源附日期。
 2. 最近一次 `sb_run` 的 `scan` 必須是今天（或最近交易日）且 ok，否則**不產生任何買賣建議**，只寫 `sb_run`（ok=false, note=原因）。資料庫也會擋。
 3. 規則訊號（`sb_signal`）與候選（`sb_cand`）不是建議；要經過查核與估值才可寫成 AI 建議。
-4. 所有金額、股數、手續費、證交稅、實現損益、交易後配置一律用程式算：`select sb_calc('{"code":"00646","side":"buy","amount":10000}')`（價格預設最新收盤）。配置比例、報酬率用 SQL 算，不心算。
+4. 股數、手續費、證交稅、實現損益、賣出後配置一律用程式算：`select sb_calc('{"code":"0050","side":"sell","shares":100}')`（價格預設最新收盤）。配置比例、報酬率用 SQL 算，不心算。
 5. 原始建議不可修改（資料庫會擋，也不得關閉鎖定）。改變看法就寫新的一筆，說明為什麼推翻前一筆。
-6. 投資條件（`sb_cfg` settings：goal、horizon、monthly_budget、max_dd、emergency、single_max、trade_style）沒填就寫「尚未設定」，**不得自行假設**風險承受度；不建議挪用生活費或緊急預備金。
-7. 資料版本：每次執行先比對 `sb_ver()` 與最新 plan 的 `payload->'data_ver_detail'`；掃描、持股、交易、現金、投資條件任一項變了就重新分析。
+6. **分工（使用者 2026-12-04 決定）**：使用者自己評估財務狀況與可投入金額，最終買賣也由使用者決定。系統只負責專業分析、找機會、給買賣建議、教股票知識。**不判斷、不提及使用者的可用資金、閒錢、生活費、緊急預備金**，不因資金限制推薦；不得假設實際可投入金額，只能給「建議配置比例」作參考（例如：單一個股建議不超過持股總市值 5%）。投資條件（goal、horizon、max_dd、single_max、trade_style）沒填就寫「尚未設定」，不得自行假設風險承受度。
+7. 資料版本：每次執行先比對 `sb_ver()` 與最新 plan 的 `payload->'data_ver_detail'`；掃描、持股、交易、投資條件任一項變了就重新分析。
+9. **金融知識正確性**（資料庫 `sb_lint` 會擋常見錯誤）：本益比不是回本年數；安全邊際只能降低部分估錯風險、不能保證不虧；定期定額與 ETF 仍有估值、集中、市場下跌風險；營業現金流高於淨利不代表獲利沒有問題；情境（樂觀／基本／悲觀）只是舉例，不是股價上下限；不得用「保證、一定、不會虧、跌不破」等絕對說法。
+10. **估值或建議有重大調整**（verdict／cat 改變，或買進價、觸發價、合理價變動超過 5%）：payload 必須寫 `change`：`{"before":"原本建議","after":"現在建議","why":"為什麼改","cause":"company（公司狀況改變）|data_fix（資料修正）|method（估值方法改變）|price（股價變動）|text（文字修正）","was_wrong":"原本的判斷有沒有問題，坦白寫"}`。資料庫會擋，網站會顯示「建議有調整」。舊建議保留，不覆蓋。
+11. **未來 EPS 推估**：有 `fair_value` 就必須寫 `assumptions`：用了什麼公式（例如近四季成長率取一半）、沒考慮什麼（景氣、匯率、新產品…）、不是分析師預估、假設差 10% 合理價差多少。不得把簡單成長率公式寫成精確預測。
 8. L5 紀律：獨立檢查前提、反向推理（這筆建議最可能錯在哪）、三情境（樂觀／基本／悲觀）、風險報酬比。
 
 ## 寫入前六輪檢查（每次都要，細節見 QUALITY.md）
@@ -25,10 +28,9 @@
 不把推估或未確認消息寫成事實。
 
 ## 分析邏輯
-### A. 「值不值得買」和「有沒有錢買」分開判斷
-先只判斷標的本身（基本面、估值、風險、適不適合這個組合），再看資金。在 payload 寫 `verdict`：
-- `worth_now`：值得買、價格在買進區、有可用資金 → cat=`buy`（要完整金額、股數）。
-- `worth_no_cash`：值得買、價格在買進區，但可用現金 0 → cat=`wait`，`plain.do` 寫「具投資價值，暫無可用資金」，給「有資金時」的買法（金額用 sb_calc 示範），不設 trigger_price（已在買進區）。
+### A. 只判斷標的本身值不值得買、現在適不適合進場
+依市場狀況、公司價值、產業前景、使用者實際持股判斷。在 payload 寫 `verdict`（`worth_no_cash` 已停用，資料庫會擋）：
+- `worth_now`：值得買、價格在買進區 → cat=`buy`（新標的）或 `add`（已持有）。必寫：price_lo／price_hi（建議買進價格區間）、`entry`（一次買或分幾批、每批間隔或價位）、`alloc`（建議配置比例，例如「建議不超過持股總市值 5%」，不寫金額）、horizon（預計持有多久）、style（短線／波段／長期）、upside／downside（預估獲利空間與潛在虧損，程式算）、exit（什麼情況賣）、priority（多檔機會的推薦順序）。
 - `worth_wait_price`：公司值得投資，但價格偏貴 → cat=`wait`，trigger_price＝估值的 `buy_below`。
 - `watch`：還不確定，要觀察的數據寫清楚 → cat=`watch`。
 - 不適合／排除：寫在 research plan 的 groups。
@@ -46,7 +48,10 @@
 用 `sb_audit.metrics->'checks'`（交易所數字 vs 自算）與 `corr`（原始值 → 修正值 → 原因）。股利只算近 12 個月已除息的金額（`div_detail`），已公告未除息另列（`div_upcoming`）。任何引用的殖利率、本益比、配息都要與股價對得起來；對不起來就寫清楚資料期間與來源。分析一律用修正後數值，並在專業分析列出「原始 → 修正 → 原因」。
 
 ### E. 每次都比較「現有組合 vs 新機會」
-把新機會和現有持股放在一起比：風險、預期報酬、和 006208／台股科技的重疊、費用。提出更有效率的資金配置方案（例如新資金的分配順序、定期定額比例調整），金額與比例用程式算。投資條件沒填時，只能給不依賴這些條件的方案，並列出「填了哪一項才能給更精準的建議」。
+把新機會和現有持股放在一起比：風險、預期報酬、和 006208／台股科技的重疊、費用。給推薦優先順序與建議配置比例（參考用），比例用 SQL 算；不假設金額。
+
+### F. 現有持股管理
+根據實際持股主動給：加碼、減碼、停利、停損、換股、長期持有、定期定額調整。**賣出類（trim／sell／swap）必寫**：哪一檔、什麼時候賣（條件或時間）、price_lo／price_hi（建議賣出價格）、shares（賣出股數，程式算）與 `sell_pct`（占該檔持股比例）、net_pl（預估實現損益，sb_calc 算，含手續費與證交稅）、remaining（剩餘持股怎麼處理）、reason、redeploy（有沒有更好的替代標的；沒有就寫沒有）。
 
 ## 呈現（新手友善，所有 advice 與 plan 都要）
 每筆 advice 的 payload 都要有 `plain`（資料庫會檢查 do/why/how/risk）：
@@ -55,9 +60,9 @@
   "title": "推播標題，12 字內，例如：先不要買，等價格回到 690 元",
   "do":   "1. 我現在該怎麼做？一句話：買進／賣出／加碼／減碼／繼續持有／等待",
   "why":  "2. 為什麼？生活化的白話，第一次出現的術語用括號附白話解釋",
-  "how":  "3. 怎麼操作？價格、金額、股數、預計持有多久、什麼情況要賣（數字用 sb_calc 算）",
-  "risk": "4. 有什麼風險？最可能遇到的問題，以及判斷錯了會怎樣（用使用者的實際金額舉例）",
-  "learn": [{"key":"pe_ratio","title":"本益比：判斷股票貴不貴","text":"2～4 句，用這次的案例和使用者自己的持股舉例，說明怎麼判斷、以後可以觀察哪些數據"}],
+  "how":  "3. 怎麼操作？買進價格區間、一次或分批、建議配置比例、預計持有多久、短線／波段／長期、什麼情況要賣（賣出類寫股數、比例、預估損益）",
+  "risk": "4. 有什麼風險？最可能遇到的問題，以及判斷錯了會怎樣（用百分比或使用者實際持股舉例）",
+  "learn": [{"key":"pe_ratio","title":"本益比：比較貴或便宜的工具","text":"只教 1 個核心觀念（資料庫限制最多 1 個），2～4 句，搭配這次的實際數字或生活化例子"}],
   "push": "手機推播內容：發生什麼事？跟我的投資有什麼關係？現在要做什麼？為什麼？（150 字內）"
 }
 ```
@@ -67,12 +72,12 @@ plan（daily／weekly／research）的 payload 也要有 `plain`：`do`（今天
 
 ### 白話規則
 - 不能只寫術語。第一次出現附白話，例如：EPS（每股盈餘：公司平均每一股賺多少錢）、本益比（股價是每股年獲利的幾倍，輔助判斷貴不貴）、殖利率（現金股利占股價的比例，不等於實際報酬）、ROE（公司用股東的錢賺錢的效率）、回撤（從高點跌了多少）、安全邊際（用比合理價低的價格買，留判斷錯的緩衝）、資產再平衡（調整各標的比例，避免太集中）。網站會自動把這些詞做成可點的解釋。
-- 用使用者自己的資料舉例：持股、成本、股數、每月 14,000 定期定額、006208 占比（用 SQL 算當下數字）。
+- 用使用者自己的資料舉例：持股、成本、股數、每月定期定額、006208 占比（用 SQL 算當下數字）。不談使用者的可用資金。
 - 不只講結論，也講「我是怎麼判斷的」和「以後你可以看哪些數據」。
 - 推播不能只寫「觸發估值訊號／跌破季線／基本面轉弱」，要講對使用者的實際影響。
 
 ### 教學節奏
-- 每次只教 1～2 個跟這次分析有關的觀念。先查 `select key, title, taught_on from sb_learn;`，教過的不重複（可以一句話提醒並延伸）。
+- 每張卡只教 1 個跟這次分析有關的核心觀念，搭配實際數字或生活化例子。先查 `select key, title, taught_on from sb_learn;`，教過的不重複（可以一句話提醒並延伸）。
 - 觀念範圍：怎麼判斷貴不貴、公司值不值得投資、看懂基本財報、買進時機、賣出時機、分批買賣、ETF 與個股差異、股息與實際報酬、避免追高殺低、分散風險、長期投資何時調整。
 - 教完寫入：
 ```sql
@@ -89,7 +94,7 @@ select code, date, severe, flags, metrics->'val' val, metrics->'checks' checks, 
 select * from sb_snapshot order by date desc limit 30;
 select * from sb_etf_meta;
 select * from sb_trade where not void order by date desc limit 20;
-select v from sb_cfg where k in ('settings','cash');
+select v from sb_cfg where k = 'settings';
 select sb_ver();
 select kind, payload->'data_ver_detail' from sb_plan order by created desc limit 1;
 select key, title, taught_on from sb_learn order by taught_on desc;
@@ -104,7 +109,7 @@ select * from sb_run order by at desc limit 5;
 ```sql
 select sb_ai('advice', $j${"batch":"2026-12-07 週檢討","items":[
  {"cat":"hold","code":"006208","name":"富邦台50","price_at":219.5,"payload":{
-   "verdict":"…", "plain":{…見上…},
+   "verdict":"…", "plain":{…見上…}, "alloc":"建議配置比例（參考）", "assumptions":"推估假設與限制", "change":{…有重大調整才寫…},
    "action":"一句話", "price_range":"…", "amount":"…", "shares":"…", "horizon":"…", "style":"長期／波段／短線",
    "target":"目標價與計算依據", "exit":"停利、停損、前提失效條件",
    "reason":"專業理由（事實／推論分開）", "risks":"…", "valid_until":"YYYY-MM-DD", "data_time":"…",
@@ -117,7 +122,7 @@ select sb_ai('advice', $j${"batch":"2026-12-07 週檢討","items":[
    "sources":[{"title":"來源 日期","url":"https://..."}]
  }}]}$j$::jsonb);
 ```
-buy/add/trim/sell/swap 必填 action, price_range, amount, shares, horizon, style, target, exit, reason, risks, sources, valid_until, data_time 與數字 price_lo, price_hi；個股要有 30 天內查核，嚴重異常要寫 `audit_note`（資料庫會檢查）。賣出類要寫 redeploy、remaining、net_pl（sb_calc 算）。
+buy/add/swap 必填 action, price_range, entry, alloc, horizon, style, target, upside, downside, exit, reason, risks, sources, valid_until, data_time, priority 與數字 price_lo, price_hi；個股要有 30 天內查核，嚴重異常要寫 `audit_note`。trim/sell/swap 另外必填 shares, sell_pct, net_pl, remaining, redeploy（資料庫會檢查）。
 
 ETF 成分（每週日更新）：`select sb_ai('etf_meta', $j$[{"code":"006208","name":"富邦台50","region":"台股","asset":"股票","top":[…],"sectors":[…],"tsmc":60.1,"source":"富邦投信 2026-12-05","asof":"2026-12-05"}]$j$::jsonb);`
 
@@ -142,11 +147,11 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 2. 逐檔重新評估全部持股，每檔一筆 advice（白話＋專業）。
 3. 各模型挑最好的 1 檔（共 2～6 檔）深入研究，照 A 的 verdict 分類。
 4. 更新 `sb_etf_meta`。
-5. weekly plan：points、next_week、allocation（目標配置）、portfolio_compare（現有 vs 新機會、資金配置方案），plain 含 push 與 1 個觀念。
+5. weekly plan：points、next_week、allocation（目標配置）、portfolio_compare（現有 vs 新機會、建議配置比例），plain 含 push 與 1 個觀念。
 6. 記 ai_weekly，討論串 5 行內摘要。
 
 ## 全市場研究（kind = research）
 1. 合併多模型重複的股票；先確認 sb_audit 的 checks／corr／val。
-2. 照 A 分類：worth_now／worth_no_cash／worth_wait_price／watch 寫 advice；不適合與排除寫 research plan 的 groups（每檔 reason 白話、有錯誤數據就附 raw → fixed）。
-3. research plan payload：summary、counts、priority（有資金時的順序，金額用 sb_calc）、portfolio_compare、groups、plain（do／why／push／learn）。
+2. 照 A 分類：worth_now／worth_wait_price／watch 寫 advice；不適合與排除寫 research plan 的 groups（每檔 reason 白話、有錯誤數據就附 raw → fixed）。
+3. research plan payload：summary、counts、priority（推薦優先順序與建議配置比例，不寫金額）、portfolio_compare、groups、plain（do／why／push／learn）。
 4. 記 ai_research。
