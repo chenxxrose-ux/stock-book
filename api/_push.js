@@ -6,7 +6,8 @@ const CAT = { buy: '建議買進', add: '建議加碼', trim: '建議減碼', se
 export async function pushPending() {
   const u = await sbw('unpushed');
   const msgs = [];
-  const sig = (u.signals || []).filter(s => s.level === 'alert' || s.level === 'warn');
+  const recent = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+  const sig = (u.signals || []).filter(s => (s.level === 'alert' || s.level === 'warn') && s.date >= recent); // 舊訊號不補推
   if (sig.length) msgs.push({ title: sig.length === 1 ? '存股小本：' + sig[0].text.split('。')[0] : `存股小本：${sig.length} 個持股訊號`, body: sig.map(s => s.text).join('\n').slice(0, 300) });
   const act = (u.advice || []).filter(a => !['hold', 'watch', 'dca'].includes(a.cat));
   if (act.length) msgs.push({ title: 'AI 投資建議：' + act.map(a => `${CAT[a.cat]} ${a.name}`).join('、').slice(0, 60), body: act.map(a => `${CAT[a.cat]} ${a.name} ${a.code}：${a.payload.action || ''}`).join('\n').slice(0, 300) });

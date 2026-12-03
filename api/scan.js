@@ -55,7 +55,7 @@ async function twse() {
     const b = await getTable('https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_ALL?response=json');
     const g = b.fields, j = n => g.findIndex(x => x.includes(n));
     for (const r of b.data) pe[r[j('證券代號')].trim()] = { pe: num(r[j('本益比')]), yld: num(r[j('殖利率')]), pb: num(r[j('淨值比')]) };
-  } catch (e) { pe = null; }
+  } catch (e) { pe = null; console.log('BWIBBU', String(e)); }
   return { date: normDate(d.date), q, pe };
 }
 
@@ -79,8 +79,17 @@ async function tpex() {
 // 歷史價（FinMind 免費版，一年多）：算 52 週高點、均線、回檔
 async function history(code, from) {
   const d = await getJSON(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${code}&start_date=${from}`, 2);
-  return (d.data || []).map(r => ({ date: r.date, close: Number(r.close), high: Number(r.max) })).filter(r => r.close > 0);
+  return adjustSplits((d.data || []).map(r => ({ date: r.date, close: Number(r.close), high: Number(r.max) })).filter(r => r.close > 0));
 }
+// 分割／反分割還原：單日價格跳動超過 ±45%（台股漲跌幅 10%，ETF 也極少）視為分割，把之前的價格等比例調整
+function adjustSplits(h) {
+  for (let i = h.length - 1; i > 0; i--) {
+    const r = h[i].close / h[i - 1].close;
+    if (r < 0.55 || r > 1.8) { for (let j = 0; j < i; j++) { h[j].close *= r; h[j].high *= r; } }
+  }
+  return h;
+}
+const splitJump = (h, close) => { const last = h[h.length - 1]; if (!last) return close; const r = close / last.close; return r < 0.55 || r > 1.8 ? r : 1; };
 const ma = (a, n) => a.length >= n ? a.slice(-n).reduce((s, x) => s + x.close, 0) / n : null;
 
 export default async function handler(req, res) {
@@ -114,7 +123,7 @@ export default async function handler(req, res) {
       let h = [];
       try { h = await history(code, from); } catch (e) { log.push(`${code} 歷史價失敗`); }
       const q = code === 'TAIEX' ? null : Q[code];
-      if (q && isFinite(q.close) && (!h.length || h[h.length - 1].date < today)) h.push({ date: today, close: q.close, high: q.close });
+      if (q && isFinite(q.close) && (!h.length || h[h.length - 1].date < today)) { const r = splitJump(h, q.close); if (r !== 1) for (const x of h) { x.close *= r; x.high *= r; } h.push({ date: today, close: q.close, high: q.close }); }
       hist[code] = h;
       const last = h[h.length - 1];
       if (!last) continue;
@@ -201,7 +210,7 @@ export default async function handler(req, res) {
     await sbw('market', market);
     const r = await sbw('signals', sig);
     if (cands.length) await sbw('candidates', { date: today, items: cands.slice(0, 20) });
-    await sbw('run', { job: 'scan', ok: true, data_date: today, note: [`上市 ${Object.keys(T.q).length} 檔${O ? `、上櫃 ${Object.keys(O.q).length} 檔` : ''}`, `訊號 ${sig.length}（新 ${r.new}）`, `候選 ${cands.length}`, ...log].join('；') });
+    await sbw('run', { job: 'scan', ok: true, data_date: today, note: [`上市 ${Object.keys(T.q).length} 檔（估值 ${T.pe ? Object.keys(T.pe).length : '失敗'}）${O ? `、上櫃 ${Object.keys(O.q).length} 筆（估值 ${O.pe ? Object.keys(O.pe).length : '失敗'}）` : ''}`, `訊號 ${sig.length}（新 ${r.new}）`, `候選 ${cands.length}`, ...log].join('；') });
     const p = await pushPending();
     res.status(200).json({ ok: true, date: today, signals: sig.length, candidates: cands.length, log, push: p });
   } catch (e) {
