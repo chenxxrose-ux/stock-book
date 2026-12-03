@@ -20,10 +20,30 @@ async function getJSON(url, tries = 3) {
   throw err;
 }
 
+// 證交所有時回 JSON、有時回 CSV（第一欄是日期）：兩種都吃，統一成 {date, fields, data}
+async function getTable(url) {
+  let err;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      const t = (await r.text()).replace(/^\uFEFF/, '').trim();
+      if (t.startsWith('{')) { const d = JSON.parse(t); if (d.stat && d.stat !== 'OK') throw new Error('stat ' + d.stat); return { date: d.date, fields: d.fields, data: d.data }; }
+      const rows = t.split(/\r?\n/).map(csvRow).filter(r => r.length > 3);
+      const fields = rows[0].map(x => x.trim()); const data = rows.slice(1);
+      const di = fields.indexOf('日期'); const raw = di >= 0 && data[0] ? data[0][di] : '';
+      return { date: raw.includes('/') ? raw : raw.replace(/\D/g, ''), fields, data };
+    } catch (e) { err = e; await new Promise(z => setTimeout(z, 1500 * (i + 1))); }
+  }
+  throw err;
+}
+function csvRow(line) { const out = []; let cur = '', q = false; for (const ch of line) { if (ch === '"') q = !q; else if (ch === ',' && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(x => x.trim().replace(/^=/, '')); }
+const normDate = s => { s = String(s || '').trim(); if (/^\d{8}$/.test(s)) return ymd(s); if (/^\d{3}\/\d{2}\/\d{2}$/.test(s) || /^\d{6,7}$/.test(s)) return rocToIso(s); return s; };
+
 // 上市：全部收盤價＋本益比/殖利率/淨值比（證交所，含資料日期）
 async function twse() {
-  const d = await getJSON('https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=json');
-  if (d.stat !== 'OK' || !d.data) throw new Error('TWSE STOCK_DAY_ALL ' + d.stat);
+  const d = await getTable('https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=json');
+  if (!d.data || !d.data.length) throw new Error('TWSE STOCK_DAY_ALL 無資料');
   const f = d.fields; const ix = n => f.indexOf(n);
   const q = {};
   for (const r of d.data) {
@@ -32,11 +52,11 @@ async function twse() {
   }
   let pe = {};
   try {
-    const b = await getJSON('https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_ALL?response=json');
-    if (b.stat === 'OK') { const g = b.fields, j = n => g.findIndex(x => x.includes(n));
-      for (const r of b.data) pe[r[j('證券代號')].trim()] = { pe: num(r[j('本益比')]), yld: num(r[j('殖利率')]), pb: num(r[j('淨值比')]) }; }
+    const b = await getTable('https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_ALL?response=json');
+    const g = b.fields, j = n => g.findIndex(x => x.includes(n));
+    for (const r of b.data) pe[r[j('證券代號')].trim()] = { pe: num(r[j('本益比')]), yld: num(r[j('殖利率')]), pb: num(r[j('淨值比')]) };
   } catch (e) { pe = null; }
-  return { date: ymd(d.date), q, pe };
+  return { date: normDate(d.date), q, pe };
 }
 
 // 上櫃：收盤價＋本益比（櫃買中心 OpenAPI）
