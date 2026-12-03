@@ -13,7 +13,7 @@ export async function pushPending() {
   for (const p of u.plans || []) if (p.kind === 'weekly') msgs.push({ title: '本週投資計畫出爐', body: (p.payload.headline || (p.no_trade ? '本週無須交易' : '有操作建議')).slice(0, 200) });
   let sent = 0; const gone = [];
   if (msgs.length && u.subs.length) {
-    webpush.setVapidDetails('https://stock-book-tw.vercel.app', VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+    webpush.setVapidDetails('https://stock-book-app.vercel.app', VAPID_PUBLIC, process.env.VAPID_PRIVATE);
     for (const s of u.subs) for (const m of msgs) {
       try { await webpush.sendNotification(s, JSON.stringify(m), { TTL: 86400, urgency: 'high' }); sent++; }
       catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { gone.push(s.endpoint); break; } }
