@@ -30,8 +30,9 @@ async function getTable(url) {
       const t = (await r.text()).replace(/^\uFEFF/, '').trim();
       if (t.startsWith('{')) { const d = JSON.parse(t); if (d.stat && d.stat !== 'OK') throw new Error('stat ' + d.stat); return { date: d.date, fields: d.fields, data: d.data }; }
       const rows = t.split(/\r?\n/).map(csvRow).filter(r => r.length > 3);
-      const fields = rows[0].map(x => x.trim()); const data = rows.slice(1);
-      const di = fields.indexOf('日期'); const raw = di >= 0 && data[0] ? data[0][di] : '';
+      const hi = Math.max(0, rows.findIndex(r => r.some(x => x.includes('代號'))));
+      const fields = rows[hi].map(x => x.trim()); const data = rows.slice(hi + 1).filter(r => r.length >= fields.length - 1 && /^[0-9A-Z]{4,6}$/.test((r[fields.findIndex(x => x.includes('代號'))] || '').trim()));
+      const di = fields.indexOf('日期'); const raw = di >= 0 && data[0] ? data[0][di] : ((rows[0] && rows[0][0] || '').match(/(\d{2,3})年(\d{2})月(\d{2})日/) || []).slice(1).join('');
       return { date: raw.includes('/') ? raw : raw.replace(/\D/g, ''), fields, data };
     } catch (e) { err = e; await new Promise(z => setTimeout(z, 1500 * (i + 1))); }
   }
@@ -54,7 +55,7 @@ async function twse() {
   try {
     const b = await getTable('https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_ALL?response=json');
     const g = b.fields, j = n => g.findIndex(x => x.includes(n));
-    for (const r of b.data) pe[r[j('證券代號')].trim()] = { pe: num(r[j('本益比')]), yld: num(r[j('殖利率')]), pb: num(r[j('淨值比')]) };
+    for (const r of b.data) pe[String(r[j('代號')] || '').trim()] = { pe: num(r[j('本益比')]), yld: num(r[j('殖利率')]), pb: num(r[j('淨值比')]) };
   } catch (e) { pe = null; console.log('BWIBBU', String(e)); }
   return { date: normDate(d.date), q, pe };
 }
