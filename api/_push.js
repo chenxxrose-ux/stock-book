@@ -22,7 +22,10 @@ export async function pushPending() {
     }
   }
   // 沒有訂閱時不標記已推，等訂閱後補推
-  if (u.subs.length || gone.length) await sbw('pushed', { signals: (u.signals || []).map(s => s.id), advice: (u.advice || []).map(a => a.id), plans: (u.plans || []).map(p => p.id), gone });
+  // 全部送失敗時不標記已推（只處理已取消的手機），下次排程再補送
+  const allFailed = msgs.length > 0 && sent === 0 && errs.length > 0;
+  if (allFailed) { if (gone.length) await sbw('pushed', { signals: [], advice: [], plans: [], gone }); }
+  else if (u.subs.length || gone.length) await sbw('pushed', { signals: (u.signals || []).map(s => s.id), advice: (u.advice || []).map(a => a.id), plans: (u.plans || []).map(p => p.id), gone });
   // 推播結果寫進排程紀錄：沒有訂閱、全部失敗都要看得到
   if (msgs.length && u.subs.length) await sbw('run', { job: 'push', ok: sent > 0 && !errs.length, data_date: null, note: !u.subs.length ? `有 ${msgs.length} 則通知待送，但還沒有手機開啟通知（保留到開啟後補送）` : `送出 ${sent} 則${errs.length ? `；失敗 ${errs.length}（${[...new Set(errs)].join('、')}）` : ''}${gone.length ? `；${gone.length} 支手機已取消訂閱` : ''}` });
   return { messages: msgs.length, subs: u.subs.length, sent, gone: gone.length, errors: errs.length };

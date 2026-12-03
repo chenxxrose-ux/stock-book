@@ -72,7 +72,7 @@ details[open]>summary .c{transform:rotate(90deg)}
 .pending.fail{background:var(--up-soft)}.pending.fail>svg{color:var(--up)}
 .pending.info{background:var(--navy-soft)}.pending.info>svg{color:var(--navy)}
 .tag.flag{background:var(--warn-soft);color:var(--warn)}.tag.bad{background:var(--up-soft);color:var(--up)}.tag.okk{background:var(--dn-soft);color:var(--dn)}
-.fl{margin:6px 0 0;padding-left:18px;font-size:13px}.fl li{margin:2px 0}
+.fl{margin:6px 0 0;padding-left:18px;font-size:13px}.fl li{margin:6px 0;line-height:1.5}
 .legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:13px;margin-top:12px}
 .legend span{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
 .legend i{width:10px;height:10px;border-radius:3px;flex:none}
@@ -121,7 +121,7 @@ const SB='https://bhaxitqzdrcndshxgvtx.supabase.co/rest/v1/rpc/';
 const ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJoYXhpdHF6ZHJjbmRzaHhndnR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MjQzNTYsImV4cCI6MjEwNzMwMDM1Nn0.IsCAAhW3qXim5Hp8aCSlyMq5MJoyHVKLD8h0Wq7lZKI';
 const rpc=async(fn,args)=>{let r;try{r=await fetch(SB+fn,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+ANON,'content-type':'application/json'},body:JSON.stringify(args)})}catch{throw new Error('連不上資料庫，請檢查網路')}const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message||''}catch{}throw new Error(t.includes('bad pin')?'密碼不對':/超過|只能|not found/.test(m)?m.replace('not found','找不到這筆'):'儲存失敗')}return t?JSON.parse(t):null};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/(\d+\.\d{2})\d{5,}/g,'$1').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const N=v=>{if(v==null||v==='')return null;const x=Number(v);return isFinite(x)?x:null};
 const money=n=>n==null||!isFinite(n)?'—':(n<0?'−':'')+'$'+Math.round(Math.abs(n)).toLocaleString();
@@ -239,11 +239,11 @@ function pHome(C){
   let decision;
   if(!C.scanOK&&!C.aiFresh)decision=`<div class="pending">${ic('warn')}<div><b>今天不產生買賣建議</b><p class="sm">今日行情尚未更新${C.lastScan&&C.lastScan.note?`（${esc(C.lastScan.note.split('；')[0].slice(0,60))}）`:''}；資料不足時不給建議。</p></div></div>`;
   else if(C.aiFail)decision=`<div class="pending fail">${ic('warn')}<div><b>AI 分析失敗</b><p class="sm">${esc((D.last_ai.note||'').slice(0,80))}（${dt(D.last_ai.at)}）。失敗時不會用規則結果代替 AI 建議，下次排程會重試。</p></div></div>`;
-  else if(C.aiFresh&&C.changed.length&&C.changed.some(x=>x!=='市場掃描'))decision=`<div class="pending info">${ic('clock')}<div><b>${C.changed.join('、')}已變動，待重新分析</b><p class="sm">AI 上次結論（${dt(plan.created)}）用的是舊資料，下一次排程會用最新持股與資金重新評估。上次結論：${esc(plan.no_trade?'今日無須交易':plan.payload.headline||'')}。</p></div></div>`;
-  else if(!C.aiFresh)decision=`<div class="pending">${ic('clock')}<div><b>今日 AI 分析尚未完成</b><p class="sm">交易日 18:37 分析。${plan?`上次結論（${dt(plan.created)}）：${esc(plan.no_trade?'無須交易':plan.payload.headline||'')}。`:''}</p></div></div>`;
+  else if(C.aiFresh&&C.changed.length&&C.changed.some(x=>x!=='市場掃描'))decision=`<div class="pending info">${ic('clock')}<div><b>${C.changed.join('、')}已變動，待重新分析</b><p class="sm">AI 上次結論（${dt(plan.created)}）用的是舊資料，下一次排程會用最新持股與資金重新評估。上次結論：${esc(plan.no_trade?'今日無須交易':plan.payload.headline||'已完成分析')}。</p></div></div>`;
+  else if(!C.aiFresh)decision=`<div class="pending">${ic('clock')}<div><b>今日 AI 分析尚未完成</b><p class="sm">交易日 18:37 分析。${plan?`上次結論（${dt(plan.created)}）：${esc(plan.no_trade?'無須交易':plan.payload.headline||'已完成分析')}。`:''}</p></div></div>`;
   else if(acts.length)decision=`<div class="list">${acts.map(a=>{const p=a.payload||{};const s=SELLS.includes(a.cat);return `<div class="row act ${s?'s':'b'}"><div class="rt"><b>${esc(a.name)} <span class="mute sm">${esc(a.code)}</span></b>${catTag(a.cat)}</div>
      <dl class="kv n" style="margin-top:6px"><dt>價格</dt><dd>${esc(p.price_range||'—')}</dd><dt>股數</dt><dd>${esc(p.shares||'—')}</dd><dt>金額</dt><dd>${esc(p.amount||'—')}</dd><dt>理由</dt><dd>${esc(p.reason||p.action||'')}</dd></dl>${advDetail(a,M[a.code])}</div>`}).join('')}</div>`;
-  else decision=`<div class="list"><div class="calm">${ic('ok','dn')}<div><b>今日無須交易</b>${plan.payload.summary?`<p class="sm mute">${esc(plan.payload.summary)}</p>`:''}${(plan.payload.todo||[]).length?`<p class="sm">${plan.payload.todo.map(t=>'・'+esc(t)).join('<br>')}</p>`:''}<p class="xs mute">AI 分析・${dt(plan.created)}</p></div></div></div>`;
+  else decision=`<div class="list"><div class="calm">${ic('ok','dn')}<div><b>今日無須交易</b>${plan.kind==='research'&&plan.payload.counts?`<p class="sm mute">全市場研究 ${plan.payload.counts.total} 檔：買進 ${plan.payload.counts.buy}、等待價格 ${plan.payload.counts.wait}、觀察 ${plan.payload.counts.watch}。有資金時的優先順序在「機會」頁。</p>`:plan.payload.summary?`<p class="sm mute">${esc(plan.payload.summary)}</p>`:''}${(plan.payload.todo||[]).length?`<p class="sm">${plan.payload.todo.map(t=>'・'+esc(t)).join('<br>')}</p>`:''}<p class="xs mute">AI 分析・${dt(plan.created)}</p></div></div></div>`;
   return `<header class="top"><h1>存股小本</h1>${status(C)}</header>
   <div class="card hero"><div class="l">總資產（持股市值＋可用現金）</div><div class="big n">${money(C.mv+C.cash)}</div>
    <div class="sm n ${ud(C.upl)}">未實現 ${sgn(C.upl)}（${pc(C.pcost?C.upl/C.pcost*100:null)}）</div>
@@ -316,7 +316,7 @@ function pOpp(C){
     body=`<div class="list" style="margin-top:12px">${L[oppSeg].length?L[oppSeg].map(a=>advRow(a,M)).join(''):`<div class="empty">${E[oppSeg]}</div>`}</div>`;
   }
   const head=R?`<div class="card" style="margin-bottom:12px"><div class="rt"><b>全市場研究</b><span class="tag ai">AI 分析・${dt(D.research.created)}</span></div><p class="sm">${esc(R.summary||'')}</p>
-    ${(R.priority||[]).length?`<p class="sm" style="margin-top:10px"><b>有資金時的優先順序</b></p><ol class="fl">${R.priority.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}
+    ${(R.priority||[]).length?`<p class="sm" style="margin-top:10px"><b>有資金時的優先順序</b></p><ol class="fl">${R.priority.map(x=>typeof x==='object'?`<li><b>${esc(x.title)}</b><br><span class="xs mute">${esc(x.detail)}</span></li>`:`<li>${esc(x)}</li>`).join('')}</ol>`:''}
     ${verDiff(D.research).length?`<p class="xs wn" style="margin-top:8px">${verDiff(D.research).join('、')}在研究後有變動，下次 AI 分析會重新確認。</p>`:''}</div>`
     :`<div class="pending" style="margin-bottom:12px">${ic('clock')}<div><b>全市場研究尚未完成</b><p class="sm">規則候選要經過財報查核與 AI 研究，才會分到下面各類。</p></div></div>`;
   return `<header class="top"><h1>機會</h1>${status(C)}</header>${head}
