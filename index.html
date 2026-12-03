@@ -169,6 +169,9 @@ function gate(msg){
 function calc(){
   const M=D.market||{},H=D.holdings||[],S=D.settings||{};
   const fresh=D.last_ok&&D.last_ok.data_date;
+  // 應有的最新交易日（台北時間）：平日 21:30 後算今天，否則往前找最近的平日；遇到國定假日可能誤判，只會多顯示提醒、不會產生建議
+  const tp=new Date(Date.now()+8*3600e3);let ex=new Date(tp);if(!(ex.getUTCDay()%6&&ex.getUTCHours()*60+ex.getUTCMinutes()>=1290)){do{ex=new Date(ex-864e5)}while(!(ex.getUTCDay()%6))}
+  const expect=ex.toISOString().slice(0,10);const stale=!fresh||fresh<expect;
   const rows=H.map(h=>{const m=M[h.code];const px=m?N(m.close):null;const sh=N(h.shares),cost=N(h.cost);
     const v=px!=null?sh*px:null;return{...h,m,px,sh,cost,avg:sh?cost/sh:null,v,pl:v!=null?v-cost:null,day:m&&m.chg!=null&&v!=null&&m.date===fresh?sh*N(m.chg):null,stale:!m||m.date!==fresh}});
   const priced=rows.filter(r=>r.v!=null);
@@ -179,7 +182,7 @@ function calc(){
   const seen=new Set(),cur=[];
   for(const a of D.advice||[]){if(seen.has(a.code))continue;seen.add(a.code);if(a.valid_until&&a.valid_until<today)continue;cur.push(a)}
   const lastScan=D.last_scan;const plan=D.plan;
-  return{M,H,S,rows,mv,pcost,missing:rows.filter(r=>r.v==null),day:priced.reduce((s,r)=>s+(r.day||0),0),cash:N(D.cash)||0,mo:rows.reduce((s,r)=>s+(N(r.monthly)||0),0),cur,fresh,lastScan,
+  return{M,H,S,rows,mv,pcost,missing:rows.filter(r=>r.v==null),day:priced.reduce((s,r)=>s+(r.day||0),0),cash:N(D.cash)||0,mo:rows.reduce((s,r)=>s+(N(r.monthly)||0),0),cur,fresh,stale,expect,lastScan,
     scanOK:!!(lastScan&&lastScan.ok&&fresh),plan,aiFresh:!!(plan&&fresh&&plan.data_date&&plan.data_date>=fresh),upl:mv-pcost,
     changed:verDiff(plan),aiFail:!!(D.last_ai&&!D.last_ai.ok&&(!plan||new Date(D.last_ai.at)>new Date(plan.created)))};
 }
@@ -237,7 +240,8 @@ function pHome(C){
   const need=rows.filter(r=>{const a=cur.find(x=>x.code===r.code);return a&&!['hold','dca'].includes(a.cat)});
   const nC=new Set((D.candidates||[]).map(c=>c.code)).size;
   let decision;
-  if(!C.scanOK&&!C.aiFresh)decision=`<div class="pending">${ic('warn')}<div><b>今天不產生買賣建議</b><p class="sm">今日行情尚未更新${C.lastScan&&C.lastScan.note?`（${esc(C.lastScan.note.split('；')[0].slice(0,60))}）`:''}；資料不足時不給建議。</p></div></div>`;
+  if(C.stale)decision=`<div class="pending">${ic('warn')}<div><b>行情不是最新，今天不產生買賣建議</b><p class="sm">最後一次成功更新是 ${esc(C.fresh||'—')}${C.lastScan&&!C.lastScan.ok&&C.lastScan.note?`；最近一次掃描：${esc(C.lastScan.note.split('；')[0].slice(0,60))}`:''}。資料補齊前不給新建議，下一次排程會自動重試。</p></div></div>`;
+  else if(!C.scanOK&&!C.aiFresh)decision=`<div class="pending">${ic('warn')}<div><b>今天不產生買賣建議</b><p class="sm">今日行情尚未更新${C.lastScan&&C.lastScan.note?`（${esc(C.lastScan.note.split('；')[0].slice(0,60))}）`:''}；資料不足時不給建議。</p></div></div>`;
   else if(C.aiFail)decision=`<div class="pending fail">${ic('warn')}<div><b>AI 分析失敗</b><p class="sm">${esc((D.last_ai.note||'').slice(0,80))}（${dt(D.last_ai.at)}）。失敗時不會用規則結果代替 AI 建議，下次排程會重試。</p></div></div>`;
   else if(C.aiFresh&&C.changed.length&&C.changed.some(x=>x!=='市場掃描'))decision=`<div class="pending info">${ic('clock')}<div><b>${C.changed.join('、')}已變動，待重新分析</b><p class="sm">AI 上次結論（${dt(plan.created)}）用的是舊資料，下一次排程會用最新持股與資金重新評估。上次結論：${esc(plan.no_trade?'今日無須交易':plan.payload.headline||'已完成分析')}。</p></div></div>`;
   else if(!C.aiFresh)decision=`<div class="pending">${ic('clock')}<div><b>今日 AI 分析尚未完成</b><p class="sm">交易日 18:37 分析。${plan?`上次結論（${dt(plan.created)}）：${esc(plan.no_trade?'無須交易':plan.payload.headline||'已完成分析')}。`:''}</p></div></div>`;
