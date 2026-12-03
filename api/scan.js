@@ -93,6 +93,61 @@ function adjustSplits(h) {
 const splitJump = (h, close) => { const last = h[h.length - 1]; if (!last) return 1; const r = close / last.close; return r < 0.55 || r > 1.8 ? r : 1; };
 const ma = (a, n) => a.length >= n ? a.slice(-n).reduce((s, x) => s + x.close, 0) / n : null;
 
+// 月營收（證交所／櫃買中心 OpenAPI，含產業別）
+async function revenue() {
+  const map = {}; let ym = null;
+  for (const u of ['https://openapi.twse.com.tw/v1/opendata/t187ap05_L', 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O']) {
+    try {
+      const d = await getJSON(u, 2);
+      for (const r of d) {
+        const c = String(r['公司代號'] || '').trim(); if (!c) continue;
+        const y = String(r['資料年月'] || ''); if (y) { const iso = `${Number(y.slice(0, -2)) + 1911}-${y.slice(-2)}`; if (!ym || iso > ym) ym = iso; }
+        map[c] = { ind: r['產業別'] || '', yoy: num(r['營業收入-去年同月增減(%)']), mom: num(r['營業收入-上月比較增減(%)']), cum: num(r['累計營業收入-前期比較增減(%)']), ym: y };
+      }
+    } catch (e) { console.log('revenue', u, String(e)); }
+  }
+  return Object.keys(map).length > 500 ? { ym, map } : null;
+}
+
+const MODEL = { value: '價值低估', growth: '營收獲利成長', quality: '優質合理價', recovery: '景氣復甦', pullback: '優質回檔', etf: '長期配置 ETF' };
+// 六種模型（第六種「優質回檔」要歷史價，在 handler 裡補）。排除：低價股、成交額過低（流動性）、虧損或無本益比、營收大幅衰退
+function models(T, O, rev, log) {
+  const out = { value: [], growth: [], quality: [], recovery: [], etf: [] };
+  const R = rev ? rev.map : {};
+  for (const [q, pe] of [[T.q, T.pe], [O ? O.q : {}, O && O.pe]]) {
+    for (const [code, x] of Object.entries(q)) {
+      if (/^00\d{2,4}[A-Z]?$/.test(code)) {
+        if (!(x.value >= 1e8) || !(x.close > 0) || /正2|反1|反向|槓桿|2X|兩倍/i.test(x.name) || /[LR]$/.test(code)) continue;
+        const cls = /B$/.test(code) ? '債券' : /S&P|標普|NASDAQ|那斯達克|美國|費城|道瓊|全球/i.test(x.name) ? '美股／全球' : /高息|高股息|優息|股利|收益/.test(x.name) ? '高股息' : /台灣50|臺灣50|台50|中型100|MSCI|市值|領袖|加權/.test(x.name) ? '台股市值型' : null;
+        if (cls) out.etf.push({ model: 'etf', code, name: x.name, score: +Math.log10(x.value).toFixed(2), metrics: { close: x.close, value_e: Math.round(x.value / 1e6), cls, mkt: x.mkt } });
+        continue;
+      }
+      if (!/^\d{4}$/.test(code) || !pe) continue;
+      const v = pe[code]; const r = R[code];
+      if (!v || !(x.close > 10) || !(x.value >= 5e7)) continue;
+      const fin = (r && /金融|保險/.test(r.ind)) || /^28/.test(code);
+      const bad = r && isFinite(r.cum) && r.cum <= -20; // 營收累計衰退兩成以上，視為基本面轉差
+      const roe = v.pe > 0 && v.pb > 0 ? +(v.pb / v.pe * 100).toFixed(1) : null;
+      const m = { close: x.close, pe: v.pe, yld: v.yld, pb: v.pb, roe, value_e: Math.round(x.value / 1e6), mkt: x.mkt, ind: r ? r.ind : null, yoy: r && isFinite(r.yoy) ? +r.yoy.toFixed(1) : null, cum: r && isFinite(r.cum) ? +r.cum.toFixed(1) : null };
+      if (!bad) {
+        if (fin ? (v.pb > 0 && v.pb <= 1.2 && v.yld >= 4) : (v.pe > 0 && v.pe <= 15 && v.yld >= 4 && v.pb > 0 && v.pb <= 2))
+          out.value.push({ model: 'value', code, name: x.name, score: +(v.yld * 1.5 + (fin ? (1.2 - v.pb) * 8 : (15 - v.pe) * 0.6 + (2 - v.pb) * 2)).toFixed(2), metrics: { ...m, basis: fin ? '金融股用淨值比' : '本益比＋淨值比＋殖利率' } });
+        if (!fin && roe >= 15 && v.pe <= 25 && v.yld >= 2 && x.value >= 1e8)
+          out.quality.push({ model: 'quality', code, name: x.name, score: +(roe + v.yld - v.pe / 5).toFixed(2), metrics: m });
+      }
+      if (r && v.pe > 0 && v.pe <= 35 && r.yoy >= 20 && r.cum >= 15 && r.yoy < 500)
+        out.growth.push({ model: 'growth', code, name: x.name, score: +(Math.min(r.cum, 100) + Math.min(r.yoy, 100) / 2 - v.pe / 2).toFixed(2), metrics: m });
+      if (r && v.pe > 0 && r.yoy >= 15 && r.cum <= 5 && r.cum > -30 && r.mom > 0)
+        out.recovery.push({ model: 'recovery', code, name: x.name, score: +(Math.min(r.yoy, 100) - r.cum).toFixed(2), metrics: m });
+    }
+  }
+  const top = { value: 15, growth: 15, quality: 20, recovery: 15 };
+  const res = [];
+  for (const k of Object.keys(top)) res.push(...out[k].sort((a, b) => b.score - a.score).slice(0, top[k]));
+  const byCls = {}; for (const e of out.etf.sort((a, b) => b.score - a.score)) { const c = e.metrics.cls; byCls[c] = (byCls[c] || 0) + 1; if (byCls[c] <= 4) res.push(e); }
+  return res;
+}
+
 export default async function handler(req, res) {
   if (!authed(req)) return res.status(401).json({ error: 'unauthorized' });
   const force = req.query && req.query.force === '1';
@@ -160,24 +215,31 @@ export default async function handler(req, res) {
       const m = M[wv.code]; const t = Number(wv.payload && wv.payload.trigger_price);
       if (m && m.date === today && t && m.close <= t) S(wv.code, 'entry', 'alert', `${wv.payload.name || wv.code} 收 ${m.close}，已到 AI 設定的進場價 ${t}。今晚 AI 會重新確認再給買進建議。`);
     }
+    // 建議重新驗證：價格比建議當時變動 8% 以上、或持股剛異動
+    for (const a of st.active || []) {
+      const m = M[a.code]; if (!m || m.date !== today || !a.price_at) continue;
+      const ch = (m.close / Number(a.price_at) - 1) * 100;
+      if (Math.abs(ch) >= 8) S(a.code, 'recheck', 'warn', `${m.name} 收 ${m.close}，比上次 AI 建議時（${a.price_at}）${ch > 0 ? '漲' : '跌'} ${Math.abs(ch).toFixed(1)}%，原建議需要重新驗證。`);
+    }
+    for (const c of st.holding_changed || []) S(c, 'recheck_hold', 'info', `${c} 持股剛異動，今晚 AI 會用新的股數重新評估。`);
     // 扣款日前一天提醒（每月 30 號；2 月用月底）
     const t = new Date(today + 'T00:00:00Z'); const dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
-    const dca = Math.min(30, dim); const gap = dca - t.getUTCDate(); const wd = t.getUTCDay();
+    const day = Number((holds.find(h => h.monthly > 0) || {}).dca_day) || 30; const dca = Math.min(day, dim); const gap = dca - t.getUTCDate(); const wd = t.getUTCDay();
     if (gap === 1 || (wd === 5 && gap >= 1 && gap <= 3)) S(null, 'dca' + dca, 'warn', `${t.getUTCMonth() + 1}/${dca} 定期定額扣款 $${holds.reduce((s, h) => s + h.monthly, 0).toLocaleString()}，請確認帳戶餘額。`);
 
-    // 全市場規則篩選（候選，不是建議）：流動性、估值、殖利率、淨值比
-    const cands = [];
-    for (const src of [[T.q, T.pe], [O && O.date === today ? O.q : {}, O && O.pe]]) {
-      const [q, pe] = src; if (!pe) continue;
-      for (const [code, x] of Object.entries(q)) {
-        const v = pe[code]; if (!v || !/^\d{4}$/.test(code)) continue;
-        if (!(x.close > 10) || !(x.value >= 5e7)) continue;
-        if (!(v.pe > 0 && v.pe <= 15 && v.yld >= 4 && v.pb > 0 && v.pb <= 2)) continue;
-        const score = +(v.yld * 1.5 + (15 - v.pe) * 0.6 + (2 - v.pb) * 2).toFixed(2);
-        cands.push({ code, name: x.name, score, metrics: { close: x.close, pe: v.pe, yld: v.yld, pb: v.pb, value_e: Math.round(x.value / 1e6), mkt: x.mkt } });
-      }
+    // 全市場六種規則模型（只產生候選名單，不是建議；AI 要再深入研究）
+    const rev = await revenue();
+    if (!rev) log.push('月營收抓取失敗，成長／復甦模型略過');
+    const cands = models(T, O && O.date === today ? O : null, rev, log);
+    // 優質公司回檔：品質模型前 12 名查一年歷史價，回檔 15% 以上才列入
+    for (const c of cands.filter(c => c.model === 'quality').slice(0, 12)) {
+      try {
+        const h = await history(c.code, from); if (h.length < 120) continue;
+        const hi = Math.max(...h.slice(-250).map(x => x.close)); const close = c.metrics.close; const dd = (close / hi - 1) * 100;
+        if (dd <= -15) cands.push({ model: 'pullback', code: c.code, name: c.name, score: +(-dd + c.metrics.roe).toFixed(2), metrics: { ...c.metrics, high52: hi, dd: +dd.toFixed(1), ma60: ma(h, 60) } });
+      } catch {}
     }
-    cands.sort((p, q) => q.score - p.score);
+    const nC = new Set(cands.map(c => c.code)).size;
 
     // 推薦績效：7/30/90/180/365 日，含現金股利、交易成本、最大回撤，對照 0050（含息）
     const perf = [];
@@ -185,24 +247,44 @@ export default async function handler(req, res) {
       const todo = (st.perf_todo || []).slice(0, 8);
       const H = [7, 30, 90, 180, 365];
       const divs = async code => { try { const d = await getJSON(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividendResult&data_id=${code}&start_date=2025-01-01`, 2); return (d.data || []).map(x => ({ date: x.date, cash: Number(x.stock_and_cache_dividend || x.cash_dividend || 0) })); } catch { return []; } };
-      const tr = (h, dv, from, to, p0) => { const seg = h.filter(x => x.date >= from && x.date <= to); if (!seg.length) return null; const end = seg[seg.length - 1]; const d = dv.filter(x => x.date > from && x.date <= to).reduce((s, x) => s + x.cash, 0); let pk = p0, mdd = 0; for (const x of seg) { pk = Math.max(pk, x.close); mdd = Math.min(mdd, x.close / pk - 1); } return { end, d, mdd }; };
-      let bh = null, bd = null;
+      const tr = (h, dv, from, to, p0) => { const seg = h.filter(x => x.date >= from && x.date <= to); if (!seg.length) return null; const end = seg[seg.length - 1]; const d = dv.filter(x => x.date > from && x.date <= to).reduce((s, x) => s + x.cash, 0); let pk = p0, mdd = 0, lo = Infinity, hi = -Infinity; for (const x of seg) { pk = Math.max(pk, x.close); mdd = Math.min(mdd, x.close / pk - 1); lo = Math.min(lo, x.close); hi = Math.max(hi, x.close); } return { end, d, mdd, lo, hi }; };
+      // 基準：台股→0050（含息）；美股 ETF→00646（S&P500）；債券 ETF→不比較
+      const US = /^(00646|00662|00757|00830|00670L|00668|00924|00850)$/;
+      const benchOf = code => /B$/.test(code) ? null : US.test(code) ? (code === '00646' ? '00662' : '00646') : (code === '0050' ? '006208' : '0050');
+      const BH = {};
+      const bench = async c => { if (!c) return null; if (!BH[c]) BH[c] = { h: await history(c, '2025-01-01'), d: await divs(c) }; return BH[c]; };
+      const N = v => { const x = Number(v); return isFinite(x) && x > 0 ? x : null; };
       for (const a of todo) {
         const from = new Date(new Date(a.created).getTime() + 8 * 3600e3).toISOString().slice(0, 10);
         const h = hist[a.code] && hist[a.code][0]?.date <= from ? hist[a.code] : await history(a.code, from);
         const dv = await divs(a.code);
-        if (!bh) { bh = await history('0050', '2025-01-01'); bd = await divs('0050'); }
-        const b0 = bh.find(x => x.date >= from);
+        const B = await bench(benchOf(a.code));
+        const b0 = B && B.h.find(x => x.date >= from);
+        const P = a.payload || {}; const lo = N(P.price_lo), hiP = N(P.price_hi), tgt = N(P.target_px), stp = N(P.stop_px), trg = N(P.trigger_price);
         for (const n of H) {
           if (a.done.includes(n)) continue;
           const to = new Date(new Date(from).getTime() + n * 864e5).toISOString().slice(0, 10);
           if (to > today) continue;
           const r = tr(h, dv, from, to, Number(a.price_at)); if (!r) continue;
-          const sell = ['sell', 'trim'].includes(a.cat);
-          const cost = 0.001425 * 2 + 0.001; // 買賣手續費＋ETF 證交稅（個股 0.3% 時略低估）
-          let ret = (r.end.close + r.d) / Number(a.price_at) - 1 - cost; if (sell) ret = -ret; // 賣出建議：之後下跌＝建議正確
-          const b1 = bh.filter(x => x.date <= to).pop(); const bdv = bd.filter(x => x.date > from && x.date <= to).reduce((s, x) => s + x.cash, 0);
-          perf.push({ advice_id: a.id, horizon: n, date: to, price: r.end.close, div: r.d, ret: +(ret * 100).toFixed(2), bench_ret: b0 && b1 ? +(((b1.close + bdv) / b0.close - 1) * 100).toFixed(2) : null, mdd: +(r.mdd * 100).toFixed(2) });
+          const sell = ['sell', 'trim', 'pause'].includes(a.cat);
+          const cost = 0.001425 * 2 + (/^00/.test(a.code) ? 0.001 : 0.003); // 買賣手續費（未折扣）＋證交稅（ETF 0.1%、個股 0.3%）
+          let ret = (r.end.close + r.d) / Number(a.price_at) - 1 - cost; if (sell) ret = -ret; // 賣出／暫停：之後下跌＝建議正確
+          let bret = null;
+          if (B && b0) { const b1 = B.h.filter(x => x.date <= to).pop(); const bdv = B.d.filter(x => x.date > from && x.date <= to).reduce((s, x) => s + x.cash, 0); bret = +(((b1.close + bdv) / b0.close - 1) * 100).toFixed(2); }
+          let touched = null, target_hit = null, stop_hit = null, verdict;
+          if (['buy', 'add', 'swap'].includes(a.cat)) {
+            touched = hiP ? r.lo <= hiP : null; target_hit = tgt ? r.hi >= tgt : null; stop_hit = stp ? r.lo <= stp : null;
+            verdict = touched === false ? '未到買價' : stop_hit ? '觸及停損' : target_hit ? '達到目標價' : bret == null ? (ret > 0 ? '目前獲利' : '目前虧損') : ret * 100 > bret ? '優於基準' : '落後基準';
+          } else if (['sell', 'trim'].includes(a.cat)) {
+            touched = lo ? r.hi >= lo : null; verdict = touched === false ? '未到賣價' : ret > 0 ? '賣對（之後下跌）' : '賣早了（之後上漲）';
+          } else if (a.cat === 'wait') {
+            touched = trg ? r.lo <= trg : null; verdict = touched ? '已到進場價' : touched === false ? '未到進場價' : '無觸發價';
+          } else if (a.cat === 'pause') {
+            verdict = ret > 0 ? '暫停正確（之後下跌）' : '暫停錯過漲幅';
+          } else {
+            verdict = bret == null ? (ret > 0 ? '持有獲利' : '持有虧損') : ret * 100 >= bret ? '持有優於基準' : '持有落後基準';
+          }
+          perf.push({ advice_id: a.id, horizon: n, date: to, price: r.end.close, div: r.d, ret: +(ret * 100).toFixed(2), bench_ret: bret, mdd: +(r.mdd * 100).toFixed(2), touched, target_hit, stop_hit, verdict });
         }
       }
       if (perf.length) await sbw('perf', perf);
@@ -210,10 +292,15 @@ export default async function handler(req, res) {
 
     await sbw('market', market);
     const r = await sbw('signals', sig);
-    if (cands.length) await sbw('candidates', { date: today, items: cands.slice(0, 20) });
-    await sbw('run', { job: 'scan', ok: true, data_date: today, note: [`上市 ${Object.keys(T.q).length} 檔（估值 ${T.pe ? Object.keys(T.pe).length : '失敗'}）${O ? `、上櫃 ${Object.keys(O.q).length} 筆（估值 ${O.pe ? Object.keys(O.pe).length : '失敗'}）` : ''}`, `訊號 ${sig.length}（新 ${r.new}）`, `候選 ${cands.length}`, ...log].join('；') });
+    if (cands.length) await sbw('cand', { date: today, items: cands });
+    // 每日資產快照：缺價的持股不用成本代替，直接記錄缺哪幾檔
+    const priced = holds.filter(h => M[h.code] && M[h.code].date === today);
+    await sbw('snapshot', { date: today, mv: Math.round(priced.reduce((s, h) => s + h.shares * M[h.code].close, 0)), cost: Math.round(holds.reduce((s, h) => s + Number(h.cost), 0)), cash: st.cash, missing: missing.join(',') || null });
+    const cnt = (q, pe) => { const k = Object.keys(q); const st = k.filter(c => /^\d{4}$/.test(c)).length, etf = k.filter(c => /^00\d{2,4}[A-Z]?$/.test(c)).length; return `股票 ${st} 檔、ETF ${etf} 檔（估值 ${pe ? Object.keys(pe).filter(c => /^\d{4}$/.test(c)).length + ' 檔' : '失敗'}）`; };
+    const byModel = Object.entries(cands.reduce((a, c) => (a[c.model] = (a[c.model] || 0) + 1, a), {})).map(([k, v]) => `${MODEL[k]} ${v}`).join('、');
+    await sbw('run', { job: 'scan', ok: true, data_date: today, note: [`上市 ${cnt(T.q, T.pe)}`, O ? `上櫃 ${cnt(O.q, O.pe)}` : '上櫃 失敗', `訊號 ${sig.length}（新 ${r.new}）`, `候選 ${nC} 檔（${byModel || '無'}）`, rev ? `月營收 ${rev.ym}` : '', ...log].filter(Boolean).join('；') });
     const p = await pushPending();
-    res.status(200).json({ ok: true, date: today, signals: sig.length, candidates: cands.length, log, push: p });
+    res.status(200).json({ ok: true, date: today, signals: sig.length, candidates: nC, log, push: p });
   } catch (e) {
     try { await sbw('run', { job: 'scan', ok: false, data_date: null, note: '掃描失敗：' + String(e.message || e).slice(0, 300) }); } catch {}
     res.status(500).json({ error: String(e.message || e), log });
