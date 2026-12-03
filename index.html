@@ -128,7 +128,7 @@ function render(){
   const plan=D.plan,weekly=D.weekly;
   const freshAI=plan&&lok&&plan.data_date&&plan.data_date>=lok.data_date;
   const cur=current();const by=c=>cur.filter(a=>a.cat===c);
-  const todaySig=(D.signals||[]).filter(s=>lok&&s.date===lok.data_date);
+  const todaySig=(D.signals||[]).filter(s=>lok&&s.date===lok.data_date&&s.level!=='void');
   const acts=cur.filter(a=>['buy','add','trim','sell','swap','pause'].includes(a.cat)&&(!a.valid_until||a.valid_until>=today));
   // 今天要做什麼
   let head,body='',tag;
