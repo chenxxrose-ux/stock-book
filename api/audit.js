@@ -125,28 +125,31 @@ export async function auditOne(c) {
   if (m.close) out.div_yield_calc = pct(cash / m.close);
   if (surplus > 0) F(`近一年配息中 ${surplus.toFixed(2)} 元來自資本公積，不是本業獲利`, surplus > cash / 2);
   // 一致性驗算：交易所公布的殖利率／本益比 vs 用股價、股利、EPS 自己算
-  const checks = [], corr = [];
+  const checks = [], corr = []; const hasSplit = !!((cr && cr.length) || (sp && sp.length));
   if (m.close) {
     if (m.yld != null && out.div_yield_calc != null) {
       const ok = Math.abs(m.yld - out.div_yield_calc) <= Math.max(1, m.yld * 0.15);
       checks.push({ item: '殖利率', raw: m.yld, calc: out.div_yield_calc, ok, how: `${out.cash_div_1y} 元 ÷ 股價 ${m.close}` });
-      if (!ok) corr.push({ field: '殖利率', raw: m.yld + '%', fixed: out.div_yield_calc + '%', reason: `交易所數字與實際發放股利不符；改用${out.div_basis}（${out.div_detail.map(d => d.ex + ' ' + d.cash + ' 元').join('、') || '無'}）÷ 股價 ${m.close}` });
+      if (!ok) corr.push(hasSplit
+        ? { field: '殖利率', raw: m.yld + '%', fixed: '暫不採用', use: 'none', reason: `交易所 ${m.yld}% 與用實際股利自算的 ${out.div_yield_calc}% 不一致；近兩年有減資或面額變更，股利是變更前的每股金額、股價是變更後的，兩邊都可能失真，等人工確認` }
+        : { field: '殖利率', raw: m.yld + '%', fixed: out.div_yield_calc + '%', use: 'calc', reason: `交易所數字與實際發放的股利對不起來；改用${out.div_basis}（${out.div_detail.map(d => d.ex.replace(/-/g, '/') + ' ' + d.cash + ' 元').join('＋') || '無'}）÷ 股價 ${m.close}` });
     }
     if (m.pe > 0 && out.eps_ttm > 0) {
       const pe = +(m.close / out.eps_ttm).toFixed(2), ok = Math.abs(pe - m.pe) <= m.pe * 0.2;
       checks.push({ item: '本益比', raw: m.pe, calc: pe, ok, how: `股價 ${m.close} ÷ 近四季 EPS ${out.eps_ttm.toFixed(2)}` });
-      if (!ok) corr.push({ field: '本益比', raw: m.pe, fixed: pe, reason: `交易所本益比與「股價 ÷ 近四季 EPS（${out.fs_period}）」不符，可能是財報期間不同或減資／分割未還原` });
+      if (!ok) corr.push({ field: '本益比', raw: m.pe, fixed: '暫不採用', use: 'none', calc: pe, reason: `交易所 ${m.pe} 倍與「股價 ${m.close} ÷ 近四季 EPS ${out.eps_ttm.toFixed(2)}（至 ${out.fs_period}）」算出的 ${pe} 倍不一致${hasSplit ? '；近兩年有減資或面額變更，每股數字可能未還原' : '；可能是財報期間不同'}。無法確認哪個正確，不用本益比估值` });
     }
     if (m.pb > 0 && eq && sh) {
       const bvps = eq / sh, pb = +(m.close / bvps).toFixed(2), ok = Math.abs(pb - m.pb) <= m.pb * 0.2;
       checks.push({ item: '淨值比', raw: m.pb, calc: pb, ok, how: `股價 ${m.close} ÷ 每股淨值 ${bvps.toFixed(2)}` });
     }
   }
-  out.checks = checks; out.corr = corr; out.yld_used = out.div_yield_calc ?? m.yld ?? null;
-  if (corr.length) F(`數據對帳不一致：${corr.map(c => `${c.field} 原始 ${c.raw} → 修正 ${c.fixed}`).join('；')}`, corr.some(c => c.field === '殖利率' && Math.abs(parseFloat(c.raw) - parseFloat(c.fixed)) > 5));
-  if (out.div_yield_calc > 15) F(`實際殖利率 ${out.div_yield_calc}% 異常偏高，可能是特殊股利或減資退還，不能當成每年可領`, true);
+  out.checks = checks; out.corr = corr;
+  const yc = corr.find(c => c.field === '殖利率'); out.yld_used = yc ? (yc.use === 'calc' ? out.div_yield_calc : null) : (m.yld ?? out.div_yield_calc ?? null);
+  if (corr.length) F(`數據對不起來：${corr.map(c => `${c.field} 交易所 ${c.raw}${c.use === 'calc' ? ` → 改用 ${c.fixed}` : '（暫不採用）'}`).join('；')}`, corr.some(c => c.use === 'none'));
+  if (out.yld_used > 15) F(`實際殖利率 ${out.yld_used}% 異常偏高，可能是特殊股利或減資退還，不能當成每年可領`, true);
   // 估值（程式計算，AI 只負責解釋）：自身歷史本益比區間 × 同業比較 × 成長 × 景氣循環
-  out.val = valuation(out, m, per);
+  out.val = corr.some(c => c.field === '本益比') ? { ok: false, why: '交易所本益比與財報 EPS 對不起來，不估值（避免用錯的每股數字算出錯的價格）' } : valuation(out, m, per);
   if (cr && cr.length) F(`近兩年有減資（${cr.map(r => r.date).join('、')}），股價與每股數據要用還原後比較`, false);
   if (sp && sp.length) F(`近兩年有股票分割或面額變更（${sp.map(r => r.date).join('、')}）`, false);
   if (m.yoy != null && m.yoy > 100) F(`月營收年增 ${m.yoy}%，可能是去年基期過低`);
