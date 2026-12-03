@@ -125,6 +125,7 @@ function models(T, O, rev, log) {
       if (!/^\d{4}$/.test(code) || !pe) continue;
       const v = pe[code]; const r = R[code];
       if (!v || !(x.close > 10) || !(x.value >= 5e7)) continue;
+      if (v.yld > 25 || (r && (r.yoy > 1000 || r.cum > 1000))) continue; // 殖利率或營收年增異常（特殊股利、基期過低），資料不可直接比較
       const fin = (r && /金融|保險/.test(r.ind)) || /^28/.test(code);
       const bad = r && isFinite(r.cum) && r.cum <= -20; // 營收累計衰退兩成以上，視為基本面轉差
       const roe = v.pe > 0 && v.pb > 0 ? +(v.pb / v.pe * 100).toFixed(1) : null;

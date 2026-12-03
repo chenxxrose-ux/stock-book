@@ -7,7 +7,10 @@
 ## 鐵則
 1. 先讀資料庫，再查證，再寫入。查不到的數字寫「查無」，不得捏造。
 2. 最近一次 `sb_run` 的 `scan` 必須是今天（或最近交易日）且 ok，否則**不產生任何買賣建議**，只寫一筆 `sb_run`（job=`ai_daily`/`ai_weekly`, ok=false, note=原因）。
-3. 規則訊號（`sb_signal`）與候選（`sb_candidate`）不是建議；要經過查證與估值才可寫成 AI 建議。
+3. 規則訊號（`sb_signal`）與候選（`sb_cand`，六種模型）不是建議；要經過查證與估值才可寫成 AI 建議。
+9. L5 紀律：最新資料、獨立檢查前提、多來源、反向推理（這筆建議最可能錯在哪）、估值合理性、樂觀／基本／悲觀三情境、風險報酬比。數字計算用 SQL 或程式算，不要心算。
+10. 檢查代號、名稱、日期、還原價、除權息、分割。檔數一律算「不重複證券」。缺價時寫「缺價」，不得用成本代替。
+11. 依產業用合適的估值：金融用淨值比、景氣循環股看淨值比與循環位置、成長股看本益比與成長率、ETF 看追蹤指數、費用率、折溢價，不設目標價（指數型）。
 4. 目標價必須寫出計算依據（例如 本益比 × 預估 EPS、殖利率回推、淨值比區間、ETF 用均值回歸或不設目標價並說明）。
 5. 原始建議不可修改（資料庫會擋）。改變看法就寫一筆新的，`reason` 說明為什麼推翻前一筆。
 6. 沒有足夠安全邊際就不要推薦買進，寫 `no_trade=true`。不為了給建議而交易。
@@ -19,7 +22,13 @@
 select * from sb_holding;
 select * from sb_market;
 select * from sb_signal where date = (select max(date) from sb_signal);
-select * from sb_candidate where date = (select max(date) from sb_candidate) order by score desc;
+select model, code, name, score, metrics from sb_cand where date = (select max(date) from sb_cand) order by model, score desc;
+select * from sb_snapshot order by date desc limit 30;
+select * from sb_etf_meta;
+select * from sb_trade where not void order by date desc limit 20;
+select v from sb_cfg where k='settings';  -- 手續費折扣、風險屬性、目標、年限、緊急預備金
+-- 最近 14 天 AI 已研究過的代號（避免重複研究）
+select distinct code from sb_advice where created > now() - interval '14 days';
 select * from sb_run order by at desc limit 5;
 select id, created, cat, code, name, price_at, valid_until, payload->>'action' a from sb_advice order by created desc limit 30;
 select v from sb_cfg where k='cash';
@@ -47,11 +56,27 @@ select sb_ai('advice', $j${"batch":"2026-12-07 週檢討","items":[
    "data_time":"資料日期與時間",
    "confidence":"高／中／低",
    "trigger_price": 0,
+   "priority":"高／中／低",
+   "entry":"一次買進／分 N 批（每批價位與金額）",
+   "price_lo": 0, "price_hi": 0,
+   "target_px": 0, "stop_px": 0,
+   "fair_value":"合理價與依據",
+   "upside":"潛在報酬 %（程式算）", "downside":"潛在虧損 %（程式算）",
+   "scenarios":{"樂觀":"…","基本":"…","悲觀":"…"},
    "sources":[{"title":"來源名稱 日期","url":"https://..."}]
  }}]}$j$::jsonb);
 ```
-buy/add/trim/sell/swap 必須有 action, price_range, amount, shares, horizon, style, target, exit, reason, risks, sources, valid_until, data_time（資料庫會檢查）。
+buy/add/trim/sell/swap 必須有 action, price_range, amount, shares, horizon, style, target, exit, reason, risks, sources, valid_until, data_time，以及數字欄位 price_lo, price_hi（資料庫會檢查）。target_px / stop_px 填數字才能自動驗證是否到價；指數型 ETF 不設目標價與停損時填 null 並在 target 寫「不適用：指數化長期持有」。
+賣出類（trim/sell/swap）的 shares、remaining、net_pl 要用程式算：賣出金額 − 手續費（0.1425% × 設定折扣，最低 fee_min）− 證交稅（ETF 0.1%、債券 ETF 0%、個股 0.3%）− 對應成本。換股要比較兩邊風險報酬與換股成本。
+可用現金是 0 時仍要研究，值得的機會寫 `wait`（給 trigger_price 與 price_lo/price_hi），放進等待進場名單。
 `wait` 要給 `trigger_price`（到價時伺服器會發訊號，隔天再由 AI 確認）。
+
+ETF 成分資料（資產頁的產業、重疊、台積電曝險用；每週日更新一次，查發行投信官網）：
+```sql
+select sb_ai('etf_meta', $j$[{"code":"006208","name":"富邦台50","region":"台股","asset":"股票",
+  "top":[{"name":"台積電","pct":60.1}],"sectors":[{"name":"半導體","pct":70}],"tsmc":60.1,
+  "source":"富邦投信 2026-12-05","asof":"2026-12-05"}]$j$::jsonb);
+```
 
 計畫（首頁「今天要做什麼」／「本週投資策略」）：
 ```sql
@@ -71,13 +96,15 @@ insert into sb_run(job, ok, data_date, note) values ('ai_daily', true, current_d
 ```
 
 ## 每日流程（交易日 18:37）
-1. 讀資料。若今天的 scan 沒成功 → 記 ai_daily 失敗並結束。
-2. 今天沒有 `alert` 等級訊號、也沒有 `entry` 訊號 → 只寫一筆 daily plan（no_trade=true，headline「今日無須交易」，summary 簡述大盤與持股狀況），記 ai_daily 成功，結束。不要在討論串發訊息。
-3. 有 alert／entry → 查證最新消息與數據，判斷是否需要動作。需要就寫 advice（會推播）與 daily plan；不需要就寫 daily plan 說明為什麼不動。在討論串用 3 行內告訴使用者結論。
+1. 讀資料。若今天的 scan 沒成功 → 記 ai_daily 失敗並結束（網站會顯示「尚未完成分析」）。
+2. 需要處理的事件（任一個就要查證）：`alert` 訊號、`entry` 到價、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`（持股剛異動）、`sb_cand` 出現 14 天內沒研究過且分數在該模型前 3 名的新候選（每天最多研究 2 檔）。
+3. 都沒有 → 只寫一筆 daily plan（no_trade=true，headline「今日無須交易」，summary 簡述大盤與持股），記 ai_daily 成功，結束。不在討論串發訊息。
+4. 有事件 → 查證最新消息與數據；需要動作就寫 advice（會推播）與 daily plan；不需要就寫 daily plan 說明為什麼不動，新候選研究完寫 `wait` 或 `watch`。在討論串用 3 行內告訴使用者結論。
 
 ## 每週流程（週日 08:55）
-1. 讀資料與本週所有訊號、過去建議與 `sb_perf` 績效（承認錯誤、說明原因）。
-2. 逐檔重新評估 5 檔持股：繼續持有／定期定額／加碼／暫停／減碼／賣出／換股，每檔寫一筆 advice。
-3. 從 `sb_candidate` 前 10 名挑 2～3 檔深入研究（財報、營收、EPS、毛利率、現金流、估值、法人、產業、技術面）；值得的寫 buy 或 wait，否則 watch 或不寫。也可以研究候選以外的 ETF／個股，但同樣要查證。
-4. 寫 weekly plan（headline、points、next_week、allocation）。
-5. 記 ai_weekly，並在討論串用 5 行內摘要（結論先講）。
+1. 讀資料與本週所有訊號、過去建議與 `sb_perf` 績效（含 verdict；承認錯誤、說明原因）。比較 AI 建議與 `sb_trade` 使用者實際交易。
+2. 逐檔重新評估全部持股：長期持有／維持定期定額／額外加碼／調整每月扣款／暫停投入／分批減碼／全部出清／換股，每檔寫一筆 advice。
+3. 每種模型（價值、成長、優質、復甦、回檔、ETF）挑最好的 1 檔，共 2～6 檔深入研究（財報、營收、EPS、毛利率、現金流、估值、法人、產業、技術面）；值得的寫 buy 或 wait，否則 watch 或不寫。
+4. 更新 `sb_etf_meta`（持股 ETF 前十大、產業、台積電權重）。
+5. 寫 weekly plan（headline、points、next_week、allocation 目標配置，並說明再平衡優先用新資金與定期定額調整，不輕易賣出）。美元債券 ETF 不是緊急預備金。
+6. 記 ai_weekly，並在討論串用 5 行內摘要（結論先講）。
