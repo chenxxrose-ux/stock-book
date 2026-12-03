@@ -25,8 +25,9 @@ h2 a{color:var(--navy)}
 .list{background:var(--card);border-radius:var(--r);border:1px solid var(--line);overflow:hidden}
 .row{padding:14px 16px;border-top:1px solid var(--line)}.row:first-child{border-top:0}
 .rt{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.rt b{font-size:16px;font-weight:700}
-.rt .v{font-weight:700;white-space:nowrap}
+.rt b{font-size:16px;font-weight:700;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt .tag{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rt .v{font-weight:700;white-space:nowrap;flex:none}
 .rm{display:flex;justify-content:space-between;gap:2px 12px;font-size:13px;color:var(--mute);flex-wrap:wrap;margin-top:3px}
 .mute{color:var(--mute)}.sm{font-size:13px}.xs{font-size:12px}
 .up{color:var(--up)}.dn{color:var(--dn)}.wn{color:var(--warn)}
@@ -40,6 +41,8 @@ p{margin:6px 0 0}
 .hero .g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .hero .g b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero .g span{font-size:12px;color:var(--mute)}
+.hero .g b.sm2{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+@media (max-width:360px){.hero .g b{font-size:13px}.hero .g b.sm2{font-size:11px}}
 .calm{display:flex;gap:12px;align-items:flex-start;padding:14px 16px}
 .calm>svg{width:22px;height:22px;flex:none;margin-top:1px}
 .calm b{display:block;font-size:16px}
@@ -50,7 +53,7 @@ p{margin:6px 0 0}
 #tip b{display:block;margin-bottom:2px}
 .adv .do{margin:8px 0 0;font-size:16px;font-weight:600;line-height:1.5}.adv .rm{margin-top:10px}
 .pl{margin-top:8px}.pl .q{font-size:12px;color:var(--mute);margin:10px 0 2px;font-weight:600}.pl .q:first-child{margin-top:4px}.pl .a{margin:0;font-size:15px;line-height:1.6}
-.learn{margin-top:10px;background:var(--bg);border-radius:10px;padding:8px 12px}.learn summary{font-size:14px;font-weight:600;cursor:pointer;list-style:none}.learn summary::-webkit-details-marker{display:none}.learn p{margin:6px 0 0;font-size:14px;line-height:1.6}
+.learn{margin-top:10px;background:var(--bg);border-radius:10px;padding:8px 12px}.learn summary{font-size:14px;font-weight:600;cursor:pointer;list-style:none}.learn summary::-webkit-details-marker{display:none}.learn p{margin:6px 0 0;font-size:14px;line-height:1.6}.learn b.lt{display:block;font-size:14px;font-weight:700;margin:0 0 2px}
 .corr{font-size:13px;margin:6px 0 0;padding-left:18px}.corr li{margin:4px 0}
 .kv{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:5px 10px;font-size:14px;margin:10px 0 0}
 .kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere}
@@ -62,6 +65,7 @@ details[open]>summary .c{transform:rotate(90deg)}
 .bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:8px 0 2px}.bar i{display:block;height:100%;border-radius:3px}
 .seg{display:flex;background:var(--soft);border-radius:var(--rs);padding:3px;gap:2px;overflow-x:auto;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
+@media (max-width:360px){.seg{flex-wrap:wrap}.seg button{flex:1 0 30%;padding:0 6px;font-size:13px}}
 .seg button{flex:1 0 auto;min-height:38px;border:0;background:transparent;color:var(--mute);font:500 14px "Noto Sans TC",sans-serif;border-radius:8px;padding:0 10px;cursor:pointer;white-space:nowrap}
 .seg button.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--line)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 8px}
@@ -83,7 +87,9 @@ details[open]>summary .c{transform:rotate(90deg)}
 .legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:13px;margin-top:12px}
 .legend span{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
 .legend i{width:10px;height:10px;border-radius:3px;flex:none}
-.legend em{font-style:normal;margin-left:auto;font-weight:700}
+.legend em{font-style:normal;margin-left:auto;font-weight:700;flex:none;padding-left:4px}
+.legend u{text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:360px){.legend{grid-template-columns:1fr}}
 svg.chart{display:block;width:100%;height:auto;overflow:visible}
 svg.chart text{font:11px "Noto Sans TC",sans-serif;fill:var(--mute)}
 .cmp{display:grid;grid-template-columns:5.2em minmax(0,1fr) 5.5em;gap:4px 10px;align-items:center;font-size:13px;margin-top:8px}
@@ -132,7 +138,7 @@ const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,
 const GL={'EPS':'每股盈餘：公司平均每一股賺了多少錢。','本益比':'現在股價是公司每股一年獲利的幾倍。數字越高代表越貴，可用來輔助判斷股價貴不貴，但要跟這家公司過去、跟同業比。','股價淨值比':'股價是每股淨值（公司資產扣掉負債後、平均每股分到的價值）的幾倍。景氣循環股、金融股常用它判斷貴不貴。','淨值比':'股價淨值比：股價是每股淨值的幾倍。','殖利率':'以現在股價計算，一年現金股利占股價的比例。它不等於實際報酬：股價跌的話，領到的股息可能補不回價差。','ROE':'股東權益報酬率：公司用股東的錢一年賺多少，代表賺錢效率。長期 15% 以上算優秀。','回撤':'股價從之前的高點跌了多少，例如從 100 跌到 80 就是回撤 20%。','回檔':'股價從高點往下跌一段。','安全邊際':'用比估計合理價值更低的價格買，替自己留判斷錯誤的緩衝。','資產再平衡':'調整各檔股票或 ETF 的比例，避免資金太集中在某一檔。最溫和的做法是把新的錢放到比例偏低的標的。','再平衡':'資產再平衡：調整各標的比例，避免太集中。','負債比':'公司的負債占總資產的比例。越高代表借越多錢，景氣不好時風險越大（金融業、營建業本來就高）。','營業現金流':'公司本業實際收進來的現金。帳面有賺錢、但營業現金流是負的，代表錢還沒收回來，要小心。','自由現金流':'營業現金流扣掉買設備等投資後剩下的錢，是公司真正能拿來發股利、還債的錢。','業外':'本業以外的收入，例如賣土地、投資收益。通常不會每年都有，不能當成穩定獲利。','毛利率':'賣東西的收入扣掉直接成本後剩下的比例，代表產品賺錢的能力。','定期定額':'每個月固定日期、固定金額自動買進，不用猜高低點，長期平均成本。','除息':'公司發現金股利的那天，股價會先扣掉股利金額。','景氣循環':'獲利跟著產業景氣大起大落的公司（如記憶體、航運）。景氣最好時本益比看起來最低，反而最容易買在高點。','合理價':'依公司獲利與歷史估值算出的大約價值，不是精準預測。','停損':'事先決定「跌到哪裡、或什麼條件發生就賣」，避免虧損擴大。','分批':'把要投入的錢分成幾次買（或賣），降低一次買在高點的風險。','零股':'不滿 1000 股（一張）的買賣，小錢也能買。','ETF':'一籃子股票包成一檔，買一檔就分散到很多公司。','季線':'最近約 60 個交易日的平均股價，常用來看中期趨勢。','集中度':'資產集中在少數標的的程度。越集中，那一檔下跌時影響越大。'};
 const GLK=Object.keys(GL).sort((a,b)=>b.length-a.length);const GLR=new RegExp(GLK.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
 const gl=t=>{const seen=new Set();return esc(t).replace(GLR,w=>{if(seen.has(w))return w;seen.add(w);return `<button type="button" class="term" data-t="${w}">${w}</button>`})};
-const esc=s=>String(s??'').replace(/(\d+\.\d{2})\d{5,}/g,'$1').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/(\d+\.\d{2})\d{5,}/g,'$1').replace(/（sb_calc）|\(sb_calc\)/g,'（程式試算）').replace(/sb_calc/g,'程式試算').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const N=v=>{if(v==null||v==='')return null;const x=Number(v);return isFinite(x)?x:null};
 const money=n=>n==null||!isFinite(n)?'—':(n<0?'−':'')+'NT$'+Math.round(Math.abs(n)).toLocaleString();
@@ -223,7 +229,7 @@ function advDetail(a,m){
 }
 const VERD={worth_now:['值得買進','buy'],worth_no_cash:['具投資價值・暫無可用資金','buy'],worth_wait_price:['值得投資・等合理價',''],watch:['觀察','']};
 const vTag=a=>{const v=VERD[(a.payload||{}).verdict];return v?`<span class="tag ${v[1]}">${v[0]}</span>`:catTag(a.cat)};
-const learnBox=L=>(L||[]).length?`<details class="learn"><summary>今天學一點股票</summary>${L.map(x=>`<p><b>${esc(x.title||'')}</b><br>${gl(x.text||x.body||'')}</p>`).join('')}</details>`:'';
+const learnBox=L=>(L||[]).length?`<details class="learn"><summary>今天學一點股票</summary>${L.map(x=>`<p><b class="lt">${esc(x.title||'')}</b>${gl(x.text||x.body||'')}</p>`).join('')}</details>`:'';
 const catTag=c=>`<span class="tag ${BUYS.includes(c)?'buy':SELLS.includes(c)?'sell':''}">${CAT[c]||c}</span>`;
 function advRow(a,M){
   // 固定閱讀順序：1 操作結論 → 2 具體操作 → 3 白話理由 → 4 風險 → 5 學一點 → 6 完整專業分析（後兩層預設收起）
@@ -254,9 +260,9 @@ function donut(segs,center){
   const tot=segs.reduce((s,x)=>s+x.v,0);if(!tot)return'';let a=-Math.PI/2;const R=52,r=37,c=60;
   const pt=(rad,ang)=>(c+rad*Math.cos(ang)).toFixed(2)+' '+(c+rad*Math.sin(ang)).toFixed(2);
   const arc=s=>{const a2=a+Math.min(s.v/tot,.9999)*Math.PI*2;const L=a2-a>Math.PI?1:0;const d=`M${pt(R,a)}A${R} ${R} 0 ${L} 1 ${pt(R,a2)}L${pt(r,a2)}A${r} ${r} 0 ${L} 0 ${pt(r,a)}Z`;a=a2;return `<path d="${d}" fill="${s.col}" stroke="var(--card)" stroke-width="1.5"/>`};
-  return `<svg class="chart" viewBox="0 0 120 120" style="max-width:160px;margin:0 auto">${segs.map(arc).join('')}<text x="60" y="57" text-anchor="middle" style="font-size:9px">${esc(center[0])}</text><text x="60" y="72" text-anchor="middle" style="font-size:12px;font-weight:700;fill:var(--ink)">${esc(center[1])}</text></svg>`;
+  return `<svg class="chart" viewBox="0 0 120 120" style="max-width:160px;margin:0 auto">${segs.map(arc).join('')}<text x="60" y="57" text-anchor="middle" style="font-size:9px">${esc(center[0])}</text><text x="60" y="72" text-anchor="middle" style="font-size:${Math.min(12,Math.floor(66/(String(center[1]).length*0.58)))}px;font-weight:700;fill:var(--ink)">${esc(center[1])}</text></svg>`;
 }
-const legend=segs=>`<div class="legend">${segs.map(s=>`<span><i style="background:${s.col}"></i>${esc(s.label)}<em class="n">${s.pct.toFixed(0)}%</em></span>`).join('')}</div>`;
+const legend=segs=>`<div class="legend">${segs.map(s=>`<span><i style="background:${s.col}"></i><u>${esc(s.label)}</u><em class="n">${s.pct.toFixed(0)}%</em></span>`).join('')}</div>`;
 const accum=t=>`<div class="calm" style="padding:0">${ic('clock','mute')}<div><b class="sm">資料累積中</b><p class="sm mute">${t}</p></div></div>`;
 const todo=(t,b)=>`<div class="calm" style="padding:0">${ic('clock','wn')}<div><b class="sm">${t}</b><p class="sm mute">${b}</p></div></div>`;
 
@@ -280,8 +286,8 @@ function pHome(C){
   return `<header class="top"><h1>存股小本</h1>${status(C)}</header>
   <div class="card hero"><div class="l">總資產（持股市值＋可用現金）</div><div class="big n">${money(C.mv+C.cash)}</div>
    <div class="sm n ${ud(C.upl)}">未實現 ${sgn(C.upl)}（${pc(C.pcost?C.upl/C.pcost*100:null)}）</div>
-   ${C.missing.length?`<p class="xs wn">${ic('warn')} ${C.missing.map(r=>esc(r.name)).join('、')} 缺價，未計入市值</p>`:''}
-   <div class="g"><div><span>今日損益</span><b class="n ${ud(C.day)}">${C.scanOK?sgn(C.day):'—'}</b></div><div><span>可用現金</span><b class="n">${money(C.cash)}</b></div><div><span>每月扣款</span><b class="n">${money(C.mo)}</b></div></div></div>
+   ${C.missing.length?`<p class="xs wn">${ic('warn')} ${C.missing.length>3?`${C.missing.length} 檔`:C.missing.map(r=>esc(r.name)).join('、')} 缺價，未計入市值（持股頁標示「缺價」）</p>`:''}
+   <div class="g"><div><span>今日損益</span><b class="n ${ud(C.day)}">${C.scanOK?sgn(C.day):'—'}</b></div><div><span>可用現金</span><b class="n${money(C.cash).length>11?' sm2':''}">${money(C.cash)}</b></div><div><span>每月扣款</span><b class="n${money(C.mo).length>11?' sm2':''}">${money(C.mo)}</b></div></div></div>
   <h2>今日決策</h2>${decision}
   ${sig.length?`<h2>規則訊號 <small>不是買賣建議</small></h2><div class="list">${sig.map(s=>`<div class="row sm"><span class="tag ${s.level==='alert'?'buy':'rule'}">${s.level==='alert'?'重要':'注意'}</span> ${esc(s.text)}</div>`).join('')}</div>`:''}
   ${need.length?`<h2>持股需要處理 <a href="#hold">持股 ›</a></h2><div class="list">${need.map(r=>{const a=cur.find(x=>x.code===r.code);return `<a class="row" href="#hold"><div class="rt"><b>${esc(r.name)}</b>${catTag(a.cat)}</div><p class="sm mute">${esc(a.payload.action||'')}</p></a>`}).join('')}</div>`:''}
@@ -306,7 +312,7 @@ function pHold(C){
     <div class="rm n"><span>${r.sh.toLocaleString()} 股・${r.px??'—'}${r.m&&r.m.pct!=null&&!r.stale?` <span class="${ud(r.m.pct)}">${pc(N(r.m.pct),2)}</span>`:''}</span><span class="${ud(r.pl)}">${r.pl!=null?sgn(r.pl)+'（'+pc(r.pl/r.cost*100)+'）':'—'}</span></div>
     <div class="rm" style="align-items:center"><span>${a?catTag(a.cat):'<span class="tag">AI 尚未評估</span>'}</span><span class="more" style="margin:0">明細 ${ic('chev','c')}</span></div></summary>
     <dl class="kv n"><dt>平均成本</dt><dd>${r.avg!=null?r.avg.toFixed(2):'—'}（總成本 ${money(r.cost)}）</dd><dt>佔持股</dt><dd>${r.w!=null?r.w.toFixed(1)+'%':'缺價'}</dd><dt>定期定額</dt><dd>${N(r.monthly)?`每月 ${r.dca_day||30} 號 ${money(r.monthly)}`:'沒有'}</dd><dt>已記錄股息</dt><dd>${dv?money(dv):'尚未記錄'}</dd>
-    ${r.m?`<dt>一年高點</dt><dd>${r.m.high52??'—'}・回檔 ${pc(N(r.m.dd))}</dd><dt>季線／年線</dt><dd>${r.m.ma60?N(r.m.ma60).toFixed(2):'—'}／${r.m.ma240?N(r.m.ma240).toFixed(2):'—'}</dd><dt>資料</dt><dd>${esc(r.m.extra&&r.m.extra.src||'')}${r.stale?'・<span class="wn">非最新</span>':''}</dd>`:''}</dl>
+    ${r.m?`<dt>一年高點</dt><dd>${r.m.high52!=null?pxf(r.code,r.m.high52):'—'}・回檔 ${pc(N(r.m.dd))}</dd><dt>季線／年線</dt><dd>${r.m.ma60?pxf(r.code,r.m.ma60):'—'}／${r.m.ma240?pxf(r.code,r.m.ma240):'—'}</dd><dt>資料</dt><dd>${esc((r.m.extra&&r.m.extra.src||'').replace(/(\d{4})-(\d{2})-(\d{2})/g,'$1/$2/$3'))}${r.stale?'・<span class="wn">非最新</span>':''}</dd>`:''}</dl>
     ${a?`<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="tag ai">AI 分析</span> <span class="xs mute">${dt(a.created)}</span><p class="sm">${esc(a.payload.action||'')}</p>${advDetail(a,M[a.code])}</div>`:''}
     ${tr.length?`<table class="n" style="margin-top:10px">${tr.map(t=>`<tr><td>${md(t.date)}</td><td>${{buy:'買進',sell:'賣出',div:'配息'}[t.side]}</td><td>${t.side==='div'?money(N(t.shares)*N(t.price)):`${N(t.shares).toLocaleString()} 股 @ ${t.price}`}${t.realized!=null?`<br><span class="xs ${ud(t.realized)}">實現 ${sgn(N(t.realized))}</span>`:''}</td><td style="text-align:right">${latest[t.code]===t.id?`<button class="btn g" style="min-height:36px;padding:0 12px;font-size:13px" data-undo="${t.id}">撤銷</button>`:''}</td></tr>`).join('')}</table>`:''}
     <div class="btns"><button class="btn g" data-sheet="edit" data-code="${esc(r.code)}">編輯持股</button><button class="btn g" data-sheet="trade" data-code="${esc(r.code)}">記錄交易</button></div></details>`}).join('')}
@@ -530,7 +536,7 @@ async function pushUI(){
   $('pb').onclick=async()=>{try{const p=await Notification.requestPermission();if(p!=='granted'){$('pm').textContent='沒有允許通知；可以到 iPhone 設定 → 通知 → 存股小本 打開。';return}
     const k=(await (await fetch('/api/key')).json()).vapid;const raw=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
     const s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});await rpc('sb_subscribe',{p_pin:pin||'',p_sub:s.toJSON()});pushUI()}catch(x){$('pm').textContent='開啟失敗：'+x.message}};
-  }catch(x){box.innerHTML=`<p class="sm wn" style="margin:0">通知元件載入失敗：${esc(x.message)}</p>`}
+  }catch(x){box.innerHTML=`<p class="sm wn" style="margin:0">通知功能無法在這個瀏覽器啟用。請用 iPhone Safari 把網站「加入主畫面」，再從主畫面打開設定頁開啟通知。</p>`}
 }
 addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.some(x=>x[0]===t)){tab=t;if(D){render();scrollTo(0,0)}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D)load()});
