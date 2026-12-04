@@ -29,6 +29,7 @@ export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
   const stocks = [];
   for (const [q, pe, mkt] of markets) for (const [code, x] of Object.entries(q || {})) {
     if (!(x.close > 0)) continue;
+    if (/^\d{6}$/.test(code) && !/^00/.test(code)) continue; // 權證、牛熊證不在範圍
     if (!/^00\d{2,4}[A-Z]?$/.test(code) && !/^\d{4}$/.test(code)) { U.other++; continue; } // 特別股、存託憑證、ETN 等另計
     U.scanned++;
     const t = (TM && TM[code]) || null;
@@ -41,7 +42,7 @@ export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
       continue;
     }
     U.stock[mkt]++;
-    const why = punish[code] ? '處置股' : notice[code] ? '注意股' : !(x.close >= 10) ? '股價低於 10 元' : !(amt >= 5e7) ? '成交金額太低（流動性不足）' : null;
+    const why = punish[code] ? '處置股' : notice[code] ? '注意股' : !(x.close >= 10) ? '股價低於 10 元' : !(amt >= 2e7) ? '日成交金額低於 2,000 萬（流動性不足）' : null;
     if (why) { U.risky[why] = (U.risky[why] || 0) + 1; riskyList.push({ code, name: x.name, why }); continue; }
     const v = pe ? pe[code] : null; const r = R[code];
     if (!v || !(v.pe >= 0)) U.missing.no_pe++;
@@ -65,6 +66,7 @@ export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
     if (r && r.cum > 100) flags.push(`累計營收年增 ${r.cum.toFixed(0)}%`);
     if (v.pe > 0 && v.pe < 5) flags.push(`本益比 ${v.pe} 極低，可能是景氣高峰或一次性獲利`);
     if (t && t.r5 > 15) flags.push(`5 日漲 ${t.r5}%，短線過熱`);
+    if ((t && t.amt20 || x.value) < 5e7) flags.push('日成交金額低於 5,000 萬，買賣可能比較不容易成交');
     const ip = r && indPE[r.ind];
     const m = { close: x.close, pe: v.pe || null, yld: v.yld ?? null, pb: v.pb || null, roe_est: roe, flags, value_e: Math.round((t && t.amt20 || x.value) / 1e6), mkt, ind: r ? r.ind : null,
       yoy: r && isFinite(r.yoy) ? r1(r.yoy) : null, cum: r && isFinite(r.cum) ? r1(r.cum) : null, ind_pe: ip ? ip.med : null,

@@ -168,7 +168,7 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 - 使用者實際買進後，以實際成本與股數重算（`sb_positions`），原始推薦保留不動。
 
 ### J. 全市場掃描與待研究名單（2026-12-04 加入）
-- 範圍：每天收盤後掃描證交所＋櫃買中心當天有成交的**全部**股票與 ETF（`sb_px` 全市場日線、`sb_tech` 全市場均線／回檔／相對強弱）。ETF 分市值型、高股息、產業主題、海外、主動式、債券；槓桿反向、商品期貨 ETF、處置股、注意股、股價低於 10 元、成交太少的另列高風險，**不進一般推薦**。興櫃、權證不在範圍。
+- 範圍：每天收盤後掃描證交所＋櫃買中心當天有成交的**全部**股票與 ETF（`sb_px` 全市場日線、`sb_tech` 全市場均線／回檔／相對強弱）。ETF 分市值型、高股息、產業主題、海外、主動式、債券；槓桿反向、商品期貨 ETF、處置股、注意股、股價低於 10 元、日成交金額低於 2,000 萬的另列高風險，**不進一般推薦**。興櫃、權證不在範圍。
 - 模型（程式規則，**不是 AI 研究**）：價值低估、優質合理價、優質回檔、營收成長、景氣復甦、短期波段 swing、產業轉折 turn（3～6 月）、中期成長 growth_m（6～12 月）、ETF。**沒有固定名額**，通過的全部進 `sb_queue`。
 - 待研究名單 `sb_queue`：`select code,name,kind,ind,models,prio,reason,trig from sb_queue where status='pending' order by (trig is not null) desc, prio desc limit 20;`
   - 每天：從最前面研究，**有 trig（新重大訊息）的優先**；每日至少處理 5 檔、每週日至少 15 檔，時間允許就多做。短中期模型（swing／turn／growth_m）的標的照 H 先 `/api/deep`。
