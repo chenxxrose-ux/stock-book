@@ -1,19 +1,19 @@
 {
  "functions": {
   "api/scan.js": {
-   "maxDuration": 60
+   "maxDuration": 300
   },
   "api/audit.js": {
-   "maxDuration": 60
+   "maxDuration": 300
   },
   "api/deep.js": {
-   "maxDuration": 60
+   "maxDuration": 300
   },
   "api/watch.js": {
    "maxDuration": 30
   },
   "api/px.js": {
-   "maxDuration": 60
+   "maxDuration": 300
   }
  },
  "headers": [
