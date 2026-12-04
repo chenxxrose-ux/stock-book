@@ -16,10 +16,13 @@ async function mis(codes, mkt) {
   const ex = codes.flatMap(c => mkt[c] ? [`${mkt[c]}_${c}.tw`] : [`tse_${c}.tw`, `otc_${c}.tw`]).join('|');
   const q = `/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(ex)}&json=1&delay=0&_=${Date.now()}`;
   // 證交所 MIS 的 https 憑證鏈不完整，Node 會驗證失敗；失敗時改用同一個官方網站的 http（只讀公開行情，不傳任何金鑰）
-  let r; try { r = await fetch('https://mis.twse.com.tw' + q, { headers: UA, signal: AbortSignal.timeout(10000) }); }
-  catch (e) { r = await fetch('http://mis.twse.com.tw' + q, { headers: UA, signal: AbortSignal.timeout(10000) }).catch(e2 => { throw new Error(`MIS 連線失敗（https: ${e.cause && e.cause.code || e.message}；http: ${e2.cause && e2.cause.code || e2.message}）`); }); }
+  const go = async base => { const h0 = await fetch(base + '/stock/index.jsp', { headers: UA, signal: AbortSignal.timeout(8000) }); const ck = (h0.headers.getSetCookie ? h0.headers.getSetCookie() : [h0.headers.get('set-cookie') || '']).map(c => c.split(';')[0]).filter(Boolean).join('; ');
+    return fetch(base + q, { headers: { ...UA, ...(ck ? { cookie: ck } : {}) }, signal: AbortSignal.timeout(10000) }); };
+  let r; try { r = await go('https://mis.twse.com.tw'); }
+  catch (e) { r = await go('http://mis.twse.com.tw').catch(e2 => { throw new Error(`MIS 連線失敗（https: ${e.cause && e.cause.code || e.message}；http: ${e2.cause && e2.cause.code || e2.message}）`); }); }
   if (!r.ok) throw new Error('MIS HTTP ' + r.status);
-  const d = await r.json();
+  const txt = await r.text(); let d;
+  try { d = JSON.parse(txt); } catch { throw new Error('MIS 回傳不是行情資料：' + txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)); }
   return (d.msgArray || []).map(m => { const bid = N(String(m.b || '').split('_')[0]), ask = N(String(m.a || '').split('_')[0]);
     const px = N(m.z) ?? (bid && ask ? (bid + ask) / 2 : bid ?? ask);
     return { code: m.c, name: m.n, px, qtime: m.tlong ? new Date(Number(m.tlong)).toISOString() : null, src: '證交所基本市況報導', extra: { last: N(m.z), bid, ask, prev: N(m.y), high: N(m.h), low: N(m.l), vol: N(m.v) } }; }).filter(q => q.px);
