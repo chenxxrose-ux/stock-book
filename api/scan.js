@@ -1,6 +1,6 @@
 // 每個交易日收盤後由資料庫排程（pg_cron）呼叫：抓行情 → 驗證 → 算持股訊號 → 全市場規則篩選 → 寫回 Supabase → 推播。
 // 同一天已成功就不重跑；行情還沒更新就記錄失敗，等下一次重試。不產生任何 AI 建議（那是 Claude 排程的工作）。
-import { sbw, sba, authed } from './_sb.js';
+import { sbw, sba, sbd, authed } from './_sb.js';
 import { auditOne } from './audit.js';
 import { pushPending } from './_push.js';
 
@@ -81,13 +81,13 @@ async function tpex() {
 // 歷史價（FinMind 免費版，一年多）：算 52 週高點、均線、回檔
 async function history(code, from) {
   const d = await getJSON(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${code}&start_date=${from}`, 2);
-  return adjustSplits((d.data || []).map(r => ({ date: r.date, close: Number(r.close), high: Number(r.max) })).filter(r => r.close > 0));
+  return adjustSplits((d.data || []).map(r => ({ date: r.date, close: Number(r.close), high: Number(r.max), low: Number(r.min), open: Number(r.open), vol: Number(r.Trading_Volume) })).filter(r => r.close > 0));
 }
 // 分割／反分割還原：單日價格跳動超過 ±45%（台股漲跌幅 10%，ETF 也極少）視為分割，把之前的價格等比例調整
 function adjustSplits(h) {
   for (let i = h.length - 1; i > 0; i--) {
     const r = h[i].close / h[i - 1].close;
-    if (r < 0.55 || r > 1.8) { for (let j = 0; j < i; j++) { h[j].close *= r; h[j].high *= r; } }
+    if (r < 0.55 || r > 1.8) { for (let j = 0; j < i; j++) { h[j].close *= r; h[j].high *= r; h[j].low *= r; h[j].open *= r; } }
   }
   return h;
 }
@@ -110,7 +110,7 @@ async function revenue() {
   return Object.keys(map).length > 500 ? { ym, map } : null;
 }
 
-const MODEL = { value: '價值低估', growth: '營收獲利成長', quality: '優質合理價', recovery: '景氣復甦', pullback: '優質回檔', etf: '長期配置 ETF' };
+const MODEL = { swing: '短中期動能', value: '價值低估', growth: '營收獲利成長', quality: '優質合理價', recovery: '景氣復甦', pullback: '優質回檔', etf: '長期配置 ETF' };
 // 六種模型（第六種「優質回檔」要歷史價，在 handler 裡補）。排除：低價股、成交額過低（流動性）、虧損或無本益比、營收大幅衰退
 function models(T, O, rev, log) {
   const out = { value: [], growth: [], quality: [], recovery: [], etf: [] };
@@ -160,6 +160,7 @@ function models(T, O, rev, log) {
 }
 
 export default async function handler(req, res) {
+  const t0 = Date.now();
   if (!authed(req)) return res.status(401).json({ error: 'unauthorized' });
   const force = req.query && req.query.force === '1';
   const today = twToday();
@@ -264,7 +265,64 @@ export default async function handler(req, res) {
         if (dd <= -15) cands.push({ model: 'pullback', code: c.code, name: c.name, score: +(-dd + c.metrics.roe_est).toFixed(2), metrics: { ...c.metrics, high52: hi, dd: +dd.toFixed(1), ma60: ma(h, 60) } });
       } catch {}
     }
+    // 短中期動能（swing）：營收成長是上漲理由、趨勢向上、沒有過熱、流動性足夠；只是候選，AI 要做深度研究
+    // 先用營收與流動性挑前 14 檔，再查歷史價看均線與過熱；超過時間就略過，不影響主要掃描
+    try {
+      const R0 = rev ? rev.map : {}; const pool = [];
+      for (const [q, pe] of [[T.q, T.pe], [O && O.date === today ? O.q : {}, O && O.pe]]) for (const [code, x] of Object.entries(q || {})) {
+        if (!/^\d{4}$/.test(code) || !pe || !pe[code]) continue; const r = R0[code]; const v = pe[code];
+        if (!r || !(x.close > 10) || !(x.value >= 1e8) || !(v.pe > 0 && v.pe <= 40)) continue;
+        if (!(r.yoy >= 15 && r.cum >= 5 && r.yoy < 300)) continue;
+        pool.push({ code, name: x.name, close: x.close, value: x.value, pe: v.pe, yoy: r.yoy, cum: r.cum, ind: r.ind });
+      }
+      pool.sort((a, b) => (Math.min(b.yoy, 100) + Math.min(b.cum, 100)) - (Math.min(a.yoy, 100) + Math.min(a.cum, 100)));
+      const t1 = Date.now(); let tx = null; try { tx = await history('TAIEX', from); } catch {}
+      for (let i = 0; i < Math.min(14, pool.length); i += 4) {
+        if (Date.now() - t0 > 38000) { log.push('短中期篩選時間不足，部分略過'); break; }
+        const part = pool.slice(i, i + 4); const hs = await Promise.all(part.map(c => history(c.code, from).catch(() => null)));
+        part.forEach((c, k) => { const h = hs[k]; if (!h || h.length < 130) return;
+          const m20 = ma(h, 20), m60 = ma(h, 60), m60p = h.length > 70 ? h.slice(-70, -10).reduce((s, x) => s + x.close, 0) / 60 : null; const cl = h[h.length - 1].close; const r5 = cl / h[h.length - 6].close - 1;
+          const trend = cl > m20 && m20 > m60 && m60p && m60 > m60p; const hot = cl > m20 * 1.12 || r5 > 0.15;
+          const rel = tx && tx.length > 61 ? ((cl / h[h.length - 61].close) - (tx[tx.length - 1].close / tx[tx.length - 61].close)) * 100 : null;
+          if (!trend || hot) return;
+          cands.push({ model: 'swing', code: c.code, name: c.name, score: +(Math.min(c.yoy, 100) / 2 + Math.min(c.cum, 100) / 2 + (rel || 0)).toFixed(2), metrics: { close: cl, pe: c.pe, yoy: c.yoy, cum: c.cum, ind: c.ind, value_e: Math.round(c.value / 1e6), ma20: +m20.toFixed(2), ma60: +m60.toFixed(2), rel60: rel != null ? +rel.toFixed(1) : null, basis: '營收成長＋均線多頭排列＋未過熱（只是候選，不是建議）' } }); });
+      }
+    } catch (e) { log.push('短中期篩選失敗：' + String(e.message || e).slice(0, 60)); }
     const nC = new Set(cands.map(c => c.code)).size;
+
+    // 短中期建議的結果追蹤（每一筆正式建議都算，含未成交與停損；不只算你有買的）
+    // 規則：建議隔天起，最低價碰到第一批買價才算成交（開盤更低就用開盤價）；同一天同時碰到停損和停利，保守算停損；到 review_by 用收盤價出場
+    try {
+      const outs = []; const cost = c => 0.001425 * 2 + (/^00/.test(c) ? 0.001 : 0.003);
+      let tx2 = null;
+      for (const a of (st.swing_out || []).slice(0, 10)) {
+        if (Date.now() - t0 > 50000) break;
+        const P = a.plan || {}; const e = Number(P.rows && P.rows[0] && P.rows[0].px), stop = Number(P.stop); const T = (P.targets || []).map(t => ({ px: Number(t.px), pct: Number(t.pct) || 100 }));
+        if (!e || !stop || !T.length) continue;
+        const d0 = new Date(new Date(a.created).getTime() + 8 * 3600e3 + 864e5).toISOString().slice(0, 10);
+        const h = (await history(a.code, d0).catch(() => [])).filter(x => x.date >= d0); if (!tx2) tx2 = await history('TAIEX', '2026-01-01').catch(() => []);
+        const end = a.review_by || a.valid_until || today; const o = { advice_id: a.id, strategy: a.strategy, status: '未成交' };
+        let fill = null, left = 100, got = 0, low = Infinity;
+        for (const x of h) {
+          if (!fill) { if (x.date > (a.valid_until || end)) break; if (x.low <= e) { fill = { date: x.date, px: Math.min(e, x.open || e) }; o.status = '持有中'; } else continue; }
+          low = Math.min(low, x.low);
+          if (x.low <= stop) { const px = Math.min(stop, x.open || stop); got += left / 100 * px; left = 0; o.stop_hit = true; o.status = o.t1_hit ? '部分停利後停損' : '停損'; o.exit_date = x.date; o.exit_px = px; break; }
+          T.forEach((t, i) => { if (left > 0 && !o['t' + (i + 1) + '_hit'] && x.high >= t.px) { const q = i === T.length - 1 ? left : Math.min(left, t.pct); got += q / 100 * t.px; left -= q; o['t' + (i + 1) + '_hit'] = true; } });
+          if (left <= 0) { o.status = '停利'; o.exit_date = x.date; o.exit_px = T[T.length - 1].px; break; }
+          if (x.date >= end) { got += left / 100 * x.close; left = 0; o.status = o.t1_hit ? '部分停利後到期' : '到期出場'; o.exit_date = x.date; o.exit_px = x.close; break; }
+        }
+        if (!fill && end < today) o.status = '未成交';
+        if (fill) {
+          o.entry_date = fill.date; o.entry_px = fill.px; const last = h[h.length - 1]; const mark = left > 0 ? got + left / 100 * last.close : got;
+          o.ret_net = +((mark / fill.px - 1 - cost(a.code)) * 100).toFixed(2); o.mdd = +((low / fill.px - 1) * 100).toFixed(2);
+          o.days = Math.round((new Date(o.exit_date || last.date) - new Date(fill.date)) / 864e5);
+          const b0 = tx2.find(x => x.date >= fill.date), b1 = tx2.filter(x => x.date <= (o.exit_date || last.date)).pop(); if (b0 && b1) o.bench_ret = +((b1.close / b0.close - 1) * 100).toFixed(2);
+          if (left > 0) o.note = '尚未出場，報酬用最新收盤價試算（帳面）';
+        }
+        outs.push(o);
+      }
+      if (outs.length) await sbd('outcome', outs);
+    } catch (e) { log.push('短中期績效計算失敗：' + String(e.message || e).slice(0, 80)); }
 
     // 推薦績效：7/30/90/180/365 日，含現金股利、交易成本、最大回撤，對照 0050（含息）
     const perf = [];

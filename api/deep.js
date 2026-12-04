@@ -85,10 +85,10 @@ function chips(inst, mg, sbl) {
 async function tdcc(code, missing) {
   try {
     const csv = await getText('https://opendata.tdcc.com.tw/getOD.ashx?id=1-5', 25000);
-    const rows = csv.split(/\r?\n/).map(l => l.split(',')).filter(r => r[1] === code);
+    const rows = csv.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.split(',').map(x => x.replace(/"/g, '').trim())).filter(r => r[1] === code);
     if (!rows.length) { missing.push('集保股權分散：查無此代號'); return null; }
     const lv = Object.fromEntries(rows.map(r => [Number(r[2]), { holders: Number(r[3]), pct: Number(r[5]) }]));
-    const d = rows[0][0]; const date = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+    const d = rows[0][0].replace(/\D/g, ''); const date = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
     const snap = { code, date, big_pct: lv[15] ? lv[15].pct : null, retail_pct: +[1, 2, 3, 4, 5, 6, 7, 8].reduce((s, k) => s + (lv[k] ? lv[k].pct : 0), 0).toFixed(2), holders: lv[17] ? lv[17].holders : null };
     await sbd('tdcc', [snap]); const hist = await sbd('tdcc_get', { code });
     return { latest: snap, history: hist.slice(-8), note: hist.length < 2 ? '集保公開資料只提供最新一週；週變化從本系統開始記錄後才有' : null, src: { title: '集保結算所 集保戶股權分散表', url: 'https://opendata.tdcc.com.tw/getOD.ashx?id=1-5', date } };
@@ -104,6 +104,7 @@ async function news(code, missing) {
   let media = [];
   try { media = (await fm('TaiwanStockNews', code, iso(Date.now() - 14 * 864e5))).slice(-12).map(r => ({ date: r.date, title: r.title, link: r.link, source: r.source })); }
   catch (e) { missing.push('媒體新聞（FinMind TaiwanStockNews）：' + String(e.message || e).slice(0, 40)); }
+  if (!media.length) missing.push('媒體新聞：免費資料源查無近 14 天新聞，需由 AI 另外搜尋查證');
   return { material: out, media, src, note: '重大訊息只涵蓋當日公告；更早的消息、法說會與產業新聞由 AI 另外查證並附連結' };
 }
 
@@ -117,7 +118,7 @@ export async function deepOne(code) {
     safe('綜合損益表', fm('TaiwanStockFinancialStatements', code, y(900))), safe('資產負債表', fm('TaiwanStockBalanceSheet', code, y(900))),
     safe('月營收', fm('TaiwanStockMonthRevenue', code, y(800))), safe('三大法人', fm('TaiwanStockInstitutionalInvestorsBuySell', code, y(100))),
     safe('融資融券', fm('TaiwanStockMarginPurchaseShortSale', code, y(45))), safe('借券賣出餘額', fm('TaiwanDailyShortSaleBalances', code, y(45))),
-    safe('本益比歷史', fm('TaiwanStockPER', code, y(30))), safe('股權分散（FinMind）', fm('TaiwanStockHoldingSharesPer', code, y(70)))]);
+    safe('本益比歷史', fm('TaiwanStockPER', code, y(30))), fm('TaiwanStockHoldingSharesPer', code, y(70)).catch(() => null)]);
   const out = { code, at: new Date().toISOString(), missing, sources, checks };
   if (!px || px.length < 130) { missing.push('股價歷史不足 130 個交易日，無法做技術面'); }
   else { out.tech = technical(px, idx); S('FinMind 台股日成交（源自證交所／櫃買）', FM('TaiwanStockPrice', code), out.tech.date); }
@@ -145,7 +146,7 @@ export async function deepOne(code) {
   try {
     const lr = out.revenue && out.revenue[out.revenue.length - 1];
     let row = null; for (const u of ['https://openapi.twse.com.tw/v1/opendata/t187ap05_L', 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O']) { try { const d = await getJSON(u); row = (d || []).find(r => String(r['公司代號'] || r.CompanyCode || '').trim() === code); if (row) { S(u.includes('twse') ? '證交所 上市公司每月營業收入彙總表' : '櫃買中心 上櫃公司每月營業收入彙總表', u, row['資料年月'] || null); break; } } catch {} }
-    if (row && lr) { const v = Number(row['營業收入-當月營收'] || row['當月營收']) / 1e3; const ok = Math.abs(v - lr.rev_m) <= Math.max(1, lr.rev_m * 0.01); checks.push({ item: `月營收 ${row['資料年月'] || ''}`, a: `FinMind ${lr.ym} ${lr.rev_m} 百萬`, b: `交易所彙總表 ${r2(v)} 百萬`, ok }); }
+    if (row && lr) { const v = Number(row['營業收入-當月營收'] || row['當月營收']) / 1e3; const ok = Math.abs(v - lr.rev_m) <= Math.max(1, lr.rev_m * 0.01); const ym = String(row['資料年月'] || ''); checks.push({ item: `月營收 ${/^\d{5}$/.test(ym) ? (+ym.slice(0, 3) + 1911) + '/' + ym.slice(3) : ym}`, a: `FinMind ${lr.ym} ${lr.rev_m} 百萬`, b: `交易所彙總表 ${r2(v)} 百萬`, ok }); }
     else missing.push('月營收交叉查核：交易所彙總表查無此代號或資料月份不同');
   } catch (e) { missing.push('月營收交叉查核：' + String(e.message || e).slice(0, 40)); }
   // 交叉查核 2：季營收加總 vs 月營收加總
