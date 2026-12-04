@@ -1,5 +1,5 @@
 // 盤中風險監控（交易日 09:00～13:30，每 20 分鐘）：只看短中期部位與有效的短中期建議。
-// 行情來源：證交所基本市況報導（mis.twse.com.tw，非官方保證的即時資料，會標示成交時間與延遲）。
+// 行情來源：證交所基本市況報導，拿不到時用 Yahoo Finance（延遲約 20 分鐘）；都會標示成交時間與延遲，不是即時停損單。
 // 這裡只做規則檢查與通知（停損、停利、接近條件、到期、重大訊息）；深度判斷由當晚 AI 分析處理。
 import { sbd, sbw, authed } from './_sb.js';
 import { pushPending } from './_push.js';
@@ -28,6 +28,26 @@ async function mis(codes, mkt) {
     return { code: m.c, name: m.n, px, qtime: m.tlong ? new Date(Number(m.tlong)).toISOString() : null, src: '證交所基本市況報導', extra: { last: N(m.z), bid, ask, prev: N(m.y), high: N(m.h), low: N(m.l), vol: N(m.v) } }; }).filter(q => q.px);
 }
 
+// 備援：Yahoo Finance 公開圖表資料（台股報價延遲約 20 分鐘）；證交所 MIS 對海外機房會先回瀏覽器驗證頁，不硬闖
+async function yahoo(codes, mkt) {
+  const out = [];
+  await Promise.all(codes.map(async c => {
+    for (const sfx of mkt[c] === 'otc' ? ['TWO', 'TW'] : ['TW', 'TWO']) {
+      try { const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${c}.${sfx}?interval=1m&range=1d`, { headers: { 'user-agent': UA['user-agent'] }, signal: AbortSignal.timeout(8000) });
+        if (!r.ok) continue; const m = (await r.json())?.chart?.result?.[0]?.meta; const px = N(m && m.regularMarketPrice); if (!px) continue;
+        out.push({ code: c, name: null, px, qtime: m.regularMarketTime ? new Date(m.regularMarketTime * 1000).toISOString() : null, src: 'Yahoo Finance（延遲約 20 分鐘）', extra: { prev: N(m.chartPreviousClose), high: N(m.regularMarketDayHigh), low: N(m.regularMarketDayLow) } }); return; } catch {}
+    }
+  }));
+  return out;
+}
+// 先用證交所，拿不到再用 Yahoo；回傳的每筆都標來源與成交時間
+async function quotes(codes, mkt) {
+  let Q = [], err = null; try { Q = await mis(codes, mkt); } catch (e) { err = String(e.message || e).slice(0, 80); }
+  const miss = codes.filter(c => !Q.find(q => q.code === c));
+  if (miss.length) { const y = await yahoo(miss, mkt); Q = Q.concat(y); if (y.length) err = null; else if (!err) err = '查不到行情'; }
+  return { Q, err };
+}
+
 async function material(codes) {
   const out = [];
   for (const u of ['https://openapi.twse.com.tw/v1/opendata/t187ap04_L', 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O']) {
@@ -38,7 +58,7 @@ async function material(codes) {
 
 export default async function handler(req, res) {
   if (!authed(req)) return res.status(401).json({ error: 'unauthorized' });
-  if (req.query.probe) { try { const c = String(req.query.probe).split(',').filter(x => /^[0-9A-Z]{4,6}$/.test(x)).slice(0, 5); const q = await mis(c, {}); return res.status(200).json({ ok: true, now: new Date().toISOString(), q }); } catch (e) { return res.status(200).json({ ok: false, error: String(e.message || e) }); } }
+  if (req.query.probe) { try { const c = String(req.query.probe).split(',').filter(x => /^[0-9A-Z]{4,6}$/.test(x)).slice(0, 5); const { Q, err } = await quotes(c, {}); return res.status(200).json({ ok: Q.length > 0, now: new Date().toISOString(), q: Q, err }); } catch (e) { return res.status(200).json({ ok: false, error: String(e.message || e) }); } }
   const tp = new Date(Date.now() + 8 * 3600e3); const hm = tp.getUTCHours() * 60 + tp.getUTCMinutes(); const wd = tp.getUTCDay();
   const today = tp.toISOString().slice(0, 10);
   if (req.query.force !== '1' && (wd === 0 || wd === 6 || hm < 540 || hm > 815)) return res.status(200).json({ skipped: 'outside trading hours' });
@@ -49,13 +69,13 @@ export default async function handler(req, res) {
     const mkt = Object.fromEntries((W.holdings || []).map(h => [h.code, h.market === 'otc' ? 'otc' : 'tse']));
     const codes = [...new Set([...pos.map(p => p.code), ...adv.map(a => a.code)])];
     if (!codes.length) return res.status(200).json({ ok: true, codes: 0 });
-    let Q = [], qerr = null; try { Q = await mis(codes, mkt); } catch (e) { qerr = String(e.message || e).slice(0, 80); }
+    const { Q, err: qerr } = await quotes(codes, mkt);
     if (Q.length) await sbd('quotes', Q);
     const QM = Object.fromEntries(Q.map(q => [q.code, q]));
     const sig = []; const S2 = (code, kind, level, text) => sig.push({ date: today, code, kind, level, text });
-    const when = q => { if (!q.qtime) return '成交時間不明'; const t = new Date(new Date(q.qtime).getTime() + 8 * 3600e3); const lag = Math.max(0, Math.round((Date.now() - new Date(q.qtime)) / 6e4)); return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')} 成交價${lag >= 2 ? `，約延遲 ${lag} 分鐘` : ''}`; };
+    const when = q => { if (!q.qtime) return '成交時間不明'; const t = new Date(new Date(q.qtime).getTime() + 8 * 3600e3); const lag = Math.max(0, Math.round((Date.now() - new Date(q.qtime)) / 6e4)); return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')} 成交價${lag >= 2 ? `，約延遲 ${lag} 分鐘` : ''}${/Yahoo/.test(q.src) ? '，來源 Yahoo' : ''}`; };
     for (const p of pos) {
-      const q = QM[p.code]; if (!q) continue; const pl = p.plan; const nm = q.name || p.code;
+      const q = QM[p.code]; if (!q) continue; const pl = p.plan; const nm = q.name || (W.holdings || []).find(h => h.code === p.code)?.name || p.code;
       const stop = N(pl.stop && pl.stop.px); const T = (pl.targets || []).map(t => ({ px: N(t.px), pct: N(t.sell_pct) || 100 })).filter(t => t.px);
       const sh = N(p.shares), avg = N(p.avg);
       if (stop && q.px <= stop) { const net = netSell(p.code, sh, q.px, avg, S); S2(p.code, 'stop_hit', 'alert', `${nm} 盤中 ${q.px}（${when(q)}）已跌破停損價 ${stop}。依原計畫建議賣出全部 ${sh.toLocaleString()} 股，以這個價格估算扣除交易成本後${net < 0 ? `淨賠 ${fmt(net)}` : `淨賺 ${fmt(net)}`}（${(net / (sh * avg) * 100).toFixed(1)}%）。原因：跌破停損代表原本的上漲理由可能不成立，照紀律先出場，避免虧損擴大。`); }
