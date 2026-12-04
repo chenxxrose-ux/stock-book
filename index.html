@@ -576,7 +576,7 @@ function covCard(L){const c=D.coverage;if(!c)return `<div class="pending" style=
     ${cell('值得買',(L.ai||[]).length)}${cell('等待價格',(L.wait||[]).length)}${cell('觀察',(L.watch||[]).length)}${cell('排除',out,'到期會重新評估')}
     ${cell('高風險另列',risky,Object.entries(Rk).map(([k,v])=>`${k} ${v}`).join('・'))}${cell('其他商品',U.other,'特別股、存託憑證、ETN 等（權證不在範圍）')}</div>
    <p class="xs mute" style="margin:8px 0 0">掃描 ${dt(c.scan_at)}・AI 研究 ${c.ai_at?dt(c.ai_at):'尚未'}・歷史日線 ${c.hist_days||0} 天${N(c.hist_days)<120?'（補齊中，均線與回檔指標還不完整）':''}</p>
-   <p class="xs mute" style="margin:4px 0 0">範圍：證交所與櫃買中心當天有成交的全部股票與 ETF（不含權證、興櫃）。槓桿反向、商品期貨 ETF、處置與注意股、股價低於 10 元、成交太少的標的另外列出，不列入一般推薦。</p>
+   <p class="xs mute" style="margin:4px 0 0">範圍：證交所與櫃買中心當天有成交的全部股票與 ETF（不含權證、興櫃）。槓桿反向、商品期貨 ETF、處置與注意股、低價且虧損或營收大幅衰退、日成交金額低於 2,000 萬的標的另外列出，不列入一般推薦。</p>
    ${(c.industries||[]).length?`<p class="q2">各產業（依營收年增中位數）</p><table class="n sp ind"><thead><tr><th>產業</th><th>公司</th><th>營收年增</th><th>成長比例</th><th>近60日</th><th>通過</th></tr></thead><tbody>${c.industries.map(i=>`<tr><td>${esc(i.ind)}</td><td>${i.n}</td><td class="${N(i.yoy)>0?'up':N(i.yoy)<0?'dn':''}">${i.yoy==null?'—':(i.yoy>0?'+':'')+i.yoy+'%'}</td><td>${i.pos}%</td><td>${i.r60==null?'—':(i.r60>0?'+':'')+i.r60+'%'}</td><td>${i.passed}</td></tr>`).join('')}</tbody></table>`:''}
   </details>`}
 // ---------- 資產 ----------
