@@ -152,10 +152,11 @@ function models(T, O, rev, log) {
         out.recovery.push({ model: 'recovery', code, name: x.name, score: +(Math.min(r.yoy, 100) - r.cum).toFixed(2), metrics: m });
     }
   }
-  const top = { value: 15, growth: 15, quality: 20, recovery: 15 };
+  // 2026-12-04 使用者要看全部：每個模型列出所有通過條件的股票（依分數排序，安全上限 80 檔）
+  const top = { value: 80, growth: 80, quality: 80, recovery: 80 };
   const res = [];
   for (const k of Object.keys(top)) res.push(...out[k].sort((a, b) => b.score - a.score).slice(0, top[k]));
-  const byCls = {}; for (const e of out.etf.sort((a, b) => b.score - a.score)) { const c = e.metrics.cls; byCls[c] = (byCls[c] || 0) + 1; if (byCls[c] <= 4) res.push(e); }
+  const byCls = {}; for (const e of out.etf.sort((a, b) => b.score - a.score)) { const c = e.metrics.cls; byCls[c] = (byCls[c] || 0) + 1; if (byCls[c] <= 10) res.push(e); }
   return res;
 }
 

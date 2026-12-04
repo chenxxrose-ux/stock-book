@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026120404">
+<meta name="build" content="2026120405">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F6F5F2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -73,6 +73,7 @@ p{margin:6px 0 0}
 .mg>div:first-child{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.mg>div:first-child span{display:inline}.mg>div:first-child small{display:inline}.mg b.n{white-space:nowrap}
 small.pc{font-size:12px;font-weight:500;color:var(--mute);margin-left:2px;white-space:nowrap}.hl small.pc{display:block;margin:0}
 .fl a{display:inline-flex;align-items:center;min-height:44px}.chips.hz{margin:12px 0 10px;display:grid;grid-template-columns:auto auto auto auto auto;gap:4px}.hz button{padding:0 4px;font-size:13px;white-space:nowrap}.sp{font-size:12px}.sp th{font-weight:500;color:var(--mute);text-align:right;padding:4px 0 4px 6px;font-size:11px}.sp td{text-align:right;padding:6px 0 6px 6px;white-space:nowrap}.sp td:first-child{text-align:left;color:var(--mute)}.sp b{font-size:12px}.sp small.pc{display:none}
+.more3{display:block;width:100%;min-height:44px;margin:0;border:0;border-top:1px solid var(--line);background:none;color:var(--navy);font:15px "Noto Sans TC",sans-serif;cursor:pointer}
 .say{margin:10px 0 0;padding:10px 12px;background:var(--navy-soft);border-radius:10px;font-size:14px;line-height:1.6}
 .adv2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px}.adv2 button{min-height:44px;border:1px solid var(--line);background:transparent;color:var(--mute);font:13px "Noto Sans TC",sans-serif;border-radius:10px;padding:0 12px;cursor:pointer}.adv2 button.on{background:var(--card);color:var(--ink);font-weight:700;border-color:var(--navy)}
 .sig .tag{vertical-align:0}
@@ -202,7 +203,7 @@ const I={
  plus:'<path d="M12 5v14M5 12h14"/>',
  x:'<path d="M6 6l12 12M18 6 6 18"/>'};
 const ic=(n,c='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="${c}" aria-hidden="true">${I[n]}</svg>`;
-let oppH=ls.get('sb_oppH')||'all',pin=ls.get('sb_pin'),D=null,tab=(location.hash||'#home').slice(1),loadErr=null,oppSeg=ls.get('sb_opp')||'ai',candModel='all';
+let candN=30,oppH=ls.get('sb_oppH')||'all',pin=ls.get('sb_pin'),D=null,tab=(location.hash||'#home').slice(1),loadErr=null,oppSeg=ls.get('sb_opp')||'ai',candModel='all';
 if(!['ai','wait','watch','out','cand'].includes(oppSeg))oppSeg='ai';
 const TABS=[['home','首頁'],['hold','持股'],['opp','機會'],['asset','資產'],['set','設定']];
 if(!TABS.some(t=>t[0]===tab))tab='home';
@@ -537,8 +538,8 @@ function pOpp(C){
       return [['pe',m.pe],['yld',m.yld],['roe_est',m.roe_est],['yoy',m.yoy],['dd',m.dd]].filter(x=>x[1]!=null).slice(0,3).map(([k,v])=>`${MET[k]} ${fmtMet(k,v)}`).join('・')};
     body=`<div class="chips">${[['all','全部'],...Object.entries(MODEL)].map(([k,v])=>`<button data-m="${k}" class="${candModel===k?'on':''}">${v} ${k==='all'?merged.length:merged.filter(c=>c.models.includes(k)).length}</button>`).join('')}</div>
      <p class="xs mute">收盤後全市場篩選，同一檔入選多個模型會合併。異常數據只標記不刪除；ROE 是用淨值比 ÷ 本益比估算，財報 ROE 以查核結果為準。<b>候選不是建議。</b></p>
-     <div class="list" style="margin-top:8px">${list.length?list.map(c=>`<details class="row"><summary><div class="rt"><b>${esc(c.name)} <span class="mute sm">${esc(c.code)}</span></b><span class="n sm">${c.metrics&&c.metrics.close||''}</span></div><div class="rm"><span>${c.models.map(x=>MODEL[x]).join('、')}</span><span>${tag(c)} ${researched.has(c.code)?'<span class="tag ai">AI 研究過</span>':'<span class="tag rule">待 AI 分析</span>'}</span></div><p class="xs mute">${esc(met(c))}</p></summary>
-       <dl class="kv n">${Object.entries(c.metrics||{}).filter(([k])=>MET[k]&&k!=='close').map(([k,v])=>`<dt>${MET[k]}</dt><dd>${esc(fmtMet(k,v))}</dd>`).join('')}</dl>${auditBox(c)}</details>`).join(''):`<div class="empty">${cands.length?'這個模型今天沒有符合條件的標的。':'還沒有篩選結果；下一次收盤掃描後產生。'}</div>`}</div>`;
+     <p class="xs mute" style="margin-top:6px">共 ${list.length} 檔，依分數高到低排列。</p><div class="list" style="margin-top:8px">${list.length?list.slice(0,candN).map(c=>`<details class="row"><summary><div class="rt"><b>${esc(c.name)} <span class="mute sm">${esc(c.code)}</span></b><span class="n sm">${c.metrics&&c.metrics.close||''}</span></div><div class="rm"><span>${c.models.map(x=>MODEL[x]).join('、')}</span><span>${tag(c)} ${researched.has(c.code)?'<span class="tag ai">AI 研究過</span>':'<span class="tag rule">待 AI 分析</span>'}</span></div><p class="xs mute">${esc(met(c))}</p></summary>
+       <dl class="kv n">${Object.entries(c.metrics||{}).filter(([k])=>MET[k]&&k!=='close').map(([k,v])=>`<dt>${MET[k]}</dt><dd>${esc(fmtMet(k,v))}</dd>`).join('')}</dl>${auditBox(c)}</details>`).join('')+(list.length>candN?`<button class="more3" data-more>再顯示 ${Math.min(30,list.length-candN)} 檔（還有 ${list.length-candN} 檔）</button>`:''):`<div class="empty">${cands.length?'這個模型今天沒有符合條件的標的。':'還沒有篩選結果；下一次收盤掃描後產生。'}</div>`}</div>`;
   }else if(oppSeg==='out'){
     body=`<div class="list" style="margin-top:12px">${L.out.length?L.out.map(x=>`<div class="row"><div class="rt"><b>${esc(x.name)} <span class="mute sm">${esc(x.code)}</span></b><span class="tag">${x.k}</span></div><p class="sm">${esc(x.reason||'')}</p>${x.models?`<p class="xs mute">${esc([].concat(x.models).map(m=>MODEL[m]||m).join('、'))}</p>`:''}</div>`).join(''):`<div class="empty">${R?'這次研究沒有被列為不適合或排除的標的。':'AI 還沒完成全市場研究。'}</div>`}</div>`;
   }else{
@@ -753,7 +754,8 @@ function render(){
   document.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async e=>{e.preventDefault();e.stopPropagation();if(!pin){const v=window.prompt('撤銷需要密碼');if(!v)return;pin=v.trim()}b.disabled=true;b.textContent='撤銷中';try{await rpc('sb_trade_undo',{p_pin:pin,p_id:+b.dataset.undo});ls.set('sb_pin',pin);load()}catch(x){if(x.message==='密碼不對'){pin=null;ls.del('sb_pin')}b.textContent=x.message}});
   document.querySelectorAll('.term').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();let t=$('tip');if(!t){t=document.createElement('div');t.id='tip';t.setAttribute('role','dialog');document.body.appendChild(t)}t.innerHTML=`<b>${esc(b.dataset.t)}</b>${esc(GL[b.dataset.t]||'')}`;t.hidden=false});
   document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{oppSeg=b.dataset.seg;ls.set('sb_opp',oppSeg);render()});
-  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{candModel=b.dataset.m;render()});
+  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{candModel=b.dataset.m;candN=30;render()});
+  document.querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>{const y=scrollY;candN+=30;render();scrollTo(0,y)});
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{oppH=b.dataset.h;ls.set('sb_oppH',oppH);render()});
   document.querySelectorAll('#rate [data-r]').forEach(b=>b.onclick=()=>{ls.set('sb_rate',b.dataset.r);render()});
   if(tab==='set'){
