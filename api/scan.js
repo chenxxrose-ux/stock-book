@@ -176,6 +176,13 @@ export default async function handler(req, res) {
     if (a.status !== 'fulfilled') throw new Error('上市行情抓取失敗：' + a.reason);
     const T = a.value, O = b.status === 'fulfilled' ? b.value : null;
     if (!O) log.push('上櫃行情抓取失敗：' + b.reason);
+    // 試跑：用最新一個交易日的資料做全市場篩選，只回傳統計，不寫入任何東西（檢查用）
+    if (req.query.dry === '1') {
+      const rv = await revenue(); const tt = await sbd('tech', { d: T.date }); const O2 = O && O.date === T.date ? O : null;
+      const SC = screen({ T, O: O2, rev: rv, TM: tt.m || {}, today: T.date });
+      const byM = SC.cands.reduce((a, c) => (a[c.model] = (a[c.model] || 0) + 1, a), {});
+      return res.status(200).json({ date: T.date, otc: !!O2, days: tt.days, U: SC.U, passed: SC.items.length, byM, top: SC.items.sort((a, b) => b.prio - a.prio).slice(0, 8).map(i => i.code + ' ' + i.name + ' ' + i.reason), ind: SC.industries.slice(0, 6) });
+    }
     // 資料驗證：日期必須是今天，且筆數合理
     if (T.date !== today) {
       await sbw('run', { job: 'scan', ok: false, data_date: T.date, note: `行情尚未更新（證交所最新 ${T.date}，今天 ${today}），不產生訊號` });
