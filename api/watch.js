@@ -14,7 +14,10 @@ export const netSell = (code, sh, px, avg, S) => { const amt = sh * px; return a
 
 async function mis(codes, mkt) {
   const ex = codes.flatMap(c => mkt[c] ? [`${mkt[c]}_${c}.tw`] : [`tse_${c}.tw`, `otc_${c}.tw`]).join('|');
-  const r = await fetch(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(ex)}&json=1&delay=0&_=${Date.now()}`, { headers: UA, signal: AbortSignal.timeout(12000) });
+  const q = `/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(ex)}&json=1&delay=0&_=${Date.now()}`;
+  // 證交所 MIS 的 https 憑證鏈不完整，Node 會驗證失敗；失敗時改用同一個官方網站的 http（只讀公開行情，不傳任何金鑰）
+  let r; try { r = await fetch('https://mis.twse.com.tw' + q, { headers: UA, signal: AbortSignal.timeout(10000) }); }
+  catch (e) { r = await fetch('http://mis.twse.com.tw' + q, { headers: UA, signal: AbortSignal.timeout(10000) }).catch(e2 => { throw new Error(`MIS 連線失敗（https: ${e.cause && e.cause.code || e.message}；http: ${e2.cause && e2.cause.code || e2.message}）`); }); }
   if (!r.ok) throw new Error('MIS HTTP ' + r.status);
   const d = await r.json();
   return (d.msgArray || []).map(m => { const bid = N(String(m.b || '').split('_')[0]), ask = N(String(m.a || '').split('_')[0]);
@@ -55,7 +58,7 @@ export default async function handler(req, res) {
       if (stop && q.px <= stop) { const net = netSell(p.code, sh, q.px, avg, S); S2(p.code, 'stop_hit', 'alert', `${nm} 盤中 ${q.px}（${when(q)}）已跌破停損價 ${stop}。依原計畫建議賣出全部 ${sh.toLocaleString()} 股，以這個價格估算扣除交易成本後${net < 0 ? `淨賠 ${fmt(net)}` : `淨賺 ${fmt(net)}`}（${(net / (sh * avg) * 100).toFixed(1)}%）。原因：跌破停損代表原本的上漲理由可能不成立，照紀律先出場，避免虧損擴大。`); }
       else if (stop && q.px <= stop * 1.02) S2(p.code, 'near_stop', 'warn', `${nm} 盤中 ${q.px}（${when(q)}），離停損價 ${stop} 只差 ${((q.px / stop - 1) * 100).toFixed(1)}%。若收盤跌破，依計畫要賣出 ${sh.toLocaleString()} 股，預估淨賠約 ${fmt(netSell(p.code, sh, stop, avg, S))}。`);
       T.forEach((t, i) => {
-        const n = Math.max(1, Math.round(sh * t.pct / 100)); const net = netSell(p.code, n, q.px, avg, S);
+        const n = i === T.length - 1 ? sh : Math.min(sh, Math.max(1, Math.round(sh * t.pct / 100))); // 最後一個目標：剩下的全部賣出 const net = netSell(p.code, n, q.px, avg, S);
         if (q.px >= t.px) S2(p.code, 'target' + (i + 1), 'alert', `${nm} 盤中 ${q.px}（${when(q)}）已到第${i ? '二' : '一'}停利目標 ${t.px}。建議賣出 ${n.toLocaleString()} 股（持股的 ${Math.round(n / sh * 100)}%），預估扣除交易成本後可獲利 ${fmt(net)}。這是依目前價格試算，成交價不同金額會變。`);
         else if (q.px >= t.px * 0.98) S2(p.code, 'near_t' + (i + 1), 'warn', `${nm} 盤中 ${q.px}（${when(q)}），已接近第${i ? '二' : '一'}停利目標 ${t.px}。到價時建議賣出 ${n.toLocaleString()} 股，預估可獲利約 ${fmt(netSell(p.code, n, t.px, avg, S))}。`);
       });

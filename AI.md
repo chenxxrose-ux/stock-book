@@ -145,16 +145,39 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 - 推播：`alert` 等級訊號與所有 AI 建議（含賣出、建議變更）不受 5 天去重限制；只有一般 `warn` 提醒會去重。
 - 每日教學：一次一個觀念，用使用者實際持股舉例（寫在 sb_learn 的 example），已教過的 key 不重複（改寫錯誤內容用 revised）。
 
+### H. 四種策略與深度研究（2026-12-04 加入）
+策略寫在 `payload.strategy`：`swing_s` 短期波段 1～3 月、`swing_m` 中期波段 3～6 月、`growth_m` 中期成長 6～12 月、`long` 長期存股 3～5 年以上（預設）。每種策略各自篩選、估值、進出場、風控與績效，**不得把長期建議改標成短期湊數，也沒有每天推薦檔數**；沒有符合門檻就寫「今天沒有短中期機會」。
+- **短期虧損不得改列長期持有**：有未結束的短中期部位（`sb_positions()` open=true）時，資料庫拒絕同一檔的長期 buy/add/hold/dca。要先照計畫停利、停損或到期出場並檢討。
+- **深度研究（短中期 buy/add 前必做）**：
+  1. `select sb_call('/api/deep?codes=2059,3017');`（最多 3 檔，約 40 秒後）讀 `select code, at, payload from sb_deep where at > now()-interval '1 day' order by at desc;`。內容：8 季財報（營收、EPS、毛利率、營益率、業外比重、存貨、應收、合約負債、負債比）、12 個月營收、日／週線、MA5/10/20/60/120、量能、支撐壓力、波動、ATR、相對大盤強弱、外資／投信／自營 5/20/60 日、融資券、借券、集保大戶 vs 散戶、重大訊息、交叉查核 checks。
+  2. 再用網路搜尋：產業循環與前景、法說會、公司財測、近期新聞與時間性催化劑。每則依據附來源、日期、連結。
+  3. 每項依據標 `kind`：`fact` 已確認事實／`guidance` 公司指引／`estimate` 法人預估／`rumor` 市場傳聞／`inference` AI 推論。關鍵數據至少兩個來源或交叉查核；`sb_deep.payload.missing` 與查不到的資料寫進 `missing`。**資料不足就不發正式建議**（改 watch）。
+- **短中期 buy/add 必填**（資料庫檢查）：`strategy, horizon, priority, entry, batches[{px}], price_lo, price_hi, stop{px,rule}, targets[{px,sell_pct,basis}]（1～2 個，sell_pct 合計 100）, review_by（不超過持有期間）, catalyst{what,when}, invalidation, scen_px{悲觀,基本,樂觀}, liquidity, research{fundamental,industry,technical,chips,news}, evidence[≥3，非 inference 要有 url 與 date], missing[]`，且 `sb_deep` 3 天內、至少 2 項查核通過。
+- **門檻**：有時間性催化劑、明確進場價、有依據的目標價、停損價、流動性足夠（日成交值 ≥1 億）、報酬風險比原則上 ≥2:1（不到要寫理由）、三情境與失效條件；排除過熱（離 MA20 >12% 或 5 日漲 >15%）、處置、注意股。
+- **股數與金額由程式算**（`sb_swingplan`）：停損時最多虧持股市值 0.5%、單一部位上限 5% 或設定的 single_max；算出各批股數、T1/T2 賣出股數、達標淨賺、停損淨賠（已扣手續費與證交稅）、RR、三情境台幣金額，凍結在 `payload.buyplan`。**AI 不得自己寫任何獲利金額**，plain 裡引用金額時以 buyplan 為準。
+- **改目標或停損**：不能改舊紀錄；發新 advice 並附 `change{prev_id, what, before, after, why}`，原紀錄保留。
+- **盤中**：`/api/watch` 交易日 09:05～13:25 每 20 分鐘用證交所基本市況報導（有延遲，會標成交時間）檢查停損、停利、接近目標、到期、跌破停損的未買建議、重大訊息，直接推播；**不是即時停損單**。當晚 AI 讀 `sb_signal` 的 stop_hit／target1／target2／review_due／news，做深度判斷（只有這些事件才做）。
+- **績效**：`sb_outcome` 每天由掃描更新，每一筆正式短中期建議都算（含未成交、停損），不能刪。週檢討要報各策略勝率、平均賺賠、扣成本報酬、停利／停損達成率、平均持有天數、同期大盤；**任一策略已結束不到 10 筆就說「樣本不足」，不得宣稱準確率**。回測與實際績效分開。
+
+### I. 金額優先（全站與推播，2026-12-04 加入）
+- 所有損益**先寫新台幣金額，百分比放括號輔助**；台股慣例紅賺綠賠（網站處理顏色）。
+- 分清楚四種：**實際獲利**（已經賣掉）、**帳面損益**（還沒賣）、**目標獲利（預估）**（到目標價時）、**情境試算**（假設情境）。文字裡要用這些詞，不能混用。
+- 金額一律用程式算的數字（buyplan、`sb_net`、`sb_positions`），不能自己估。
+- 長期存股沒有可靠目標價時**不捏造金額**；有合理情境就給 `scen_px`，程式會算成「情境試算」金額。
+- 推播（plain.push）範例：「你持有的川湖已接近第一停利 74 元，建議賣出 35 股，預估扣除交易成本後可獲利 NT$267。」「東陽跌破停損 61 元，依計畫賣出全部 69 股，預估淨賠 NT$368。」
+- 使用者實際買進後，以實際成本與股數重算（`sb_positions`），原始推薦保留不動。
+
 ## 每日流程（交易日 18:37）
 1. 讀資料；今天 scan 沒成功 → 記 ai_daily 失敗並結束。
-2. 事件：`alert`、`below_range`（跌破買進區間→照 G 重新研究）、已記錄的分批交易（照 G 只推剩下批次）、`entry`（到價→照 C 重新確認）、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`、資料版本變動、14 天內沒研究過的新高分候選（每天最多 2 檔，先 `/api/audit`）。
+2. 事件：盤中 `stop_hit`／`target1`／`target2`／`review_due`／`news`（照 H 判斷是否照計畫出場，推播附股數與淨損益金額）、`alert`、`below_range`（跌破買進區間→照 G 重新研究）、已記錄的分批交易（照 G 只推剩下批次）、`entry`（到價→照 C 重新確認）、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`、資料版本變動、14 天內沒研究過的新高分候選（每天最多 2 檔，先 `/api/audit`）。
 3. 沒事件 → 寫 daily plan（no_trade、白話 plain.do／why，可附 0～1 個跟今天市場有關的觀念），記 ai_daily，用 no_reply_needed 結束。
 4. 有事件 → 查證、估值、比較現有組合，寫 advice（白話＋專業）與 daily plan，教過的觀念寫 sb_learn，討論串 3 行內告訴使用者。
 
 ## 每週流程（週日 08:55）
 1. 本週訊號、過去建議與 `sb_perf` 績效（承認錯誤、說明原因），比對實際交易 `sb_trade`。
 2. 逐檔重新評估全部持股，每檔一筆 advice（白話＋專業）。
-3. 各模型挑最好的 1 檔（共 2～6 檔）深入研究，照 A 的 verdict 分類。
+3. 各模型挑最好的 1 檔（共 2～6 檔）深入研究，照 A 的 verdict 分類；`swing` 模型候選照 H 做深度研究（先 `/api/deep`），符合門檻才發短中期建議。
+3b. 各策略績效（`sb_outcome`、`sb_perf`），樣本不足要明說。
 4. 更新 `sb_etf_meta`。
 5. weekly plan：points、next_week、allocation（目標配置）、portfolio_compare（現有 vs 新機會、建議配置比例），plain 含 push 與 1 個觀念。
 6. 記 ai_weekly，討論串 5 行內摘要。
