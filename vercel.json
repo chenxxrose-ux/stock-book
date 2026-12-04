@@ -11,6 +11,9 @@
   },
   "api/watch.js": {
    "maxDuration": 30
+  },
+  "api/px.js": {
+   "maxDuration": 60
   }
  },
  "headers": [
