@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026120407">
+<meta name="build" content="2026120408">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F6F5F2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -75,6 +75,7 @@ small.pc{font-size:12px;font-weight:500;color:var(--mute);margin-left:2px;white-
 .fl a{display:inline-flex;align-items:center;min-height:44px}.chips.hz{margin:12px 0 10px;display:grid;grid-template-columns:auto auto auto auto auto;gap:4px}.hz button{padding:0 4px;font-size:13px;white-space:nowrap}.sp{font-size:12px}.sp th{font-weight:500;color:var(--mute);text-align:right;padding:4px 0 4px 6px;font-size:11px}.sp td{text-align:right;padding:6px 0 6px 6px;white-space:nowrap}.sp td:first-child{text-align:left;color:var(--mute)}.sp b{font-size:12px}.sp small.pc{display:none}
 .cv{grid-template-columns:repeat(2,minmax(0,1fr))}.cv>div:first-child{display:block}.cv>div:first-child span,.cv>div:first-child small{display:block}.cv b{font-size:16px}.cov summary svg{width:16px;height:16px;vertical-align:-3px}.cov summary{list-style:none;cursor:pointer;min-height:44px}.cov summary::-webkit-details-marker{display:none}.ind td:first-child{white-space:normal;max-width:96px}
 .tag.gS{background:var(--up-soft);color:var(--up)}.tag.gA{background:var(--warn-soft);color:var(--warn)}
+.anom{margin-top:4px}.anom p{margin:2px 0 0;line-height:1.5}.anom .bad{color:var(--up)}
 .more3{display:block;width:100%;min-height:44px;margin:0;border:0;border-top:1px solid var(--line);background:none;color:var(--navy);font:15px "Noto Sans TC",sans-serif;cursor:pointer}
 .say{margin:10px 0 0;padding:10px 12px;background:var(--navy-soft);border-radius:10px;font-size:14px;line-height:1.6}
 .adv2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px}.adv2 button{min-height:44px;border:1px solid var(--line);background:transparent;color:var(--mute);font:13px "Noto Sans TC",sans-serif;border-radius:10px;padding:0 12px;cursor:pointer}.adv2 button.on{background:var(--card);color:var(--ink);font-weight:700;border-color:var(--navy)}
@@ -514,6 +515,18 @@ function pHold(C){
 // ---------- 機會 ----------
 const MET={close:'收盤',pe:'本益比',yld:'殖利率',pb:'淨值比',roe_est:'ROE（估算）',yoy:'月營收年增',cum:'累計營收年增',dd:'距一年高點',value_e:'成交額（百萬）',ind:'產業',cls:'類型'};
 const fmtMet=(k,v)=>v==null?'—':['yld','yoy','cum','dd','roe_est'].includes(k)?(k==='dd'||k==='yoy'||k==='cum'?pc(v):v+'%'):String(v);
+// 異常白話說明：把查核旗標分成五類，說明對投資的影響、要不要先避免買進（完整數據在展開明細）
+const ANOM=[
+ ['missing','資料不足',/查無|過舊|無法查核/,sev=>'財報資料不足，還無法判斷好壞；查核完成前不建議買。'],
+ ['oneoff','一次性收益',/業外|一次性|特殊股利|減資退還|資本公積|殖利率.*異常偏高/,sev=>'部分獲利或配息是一次性的，本益比、殖利率看起來比實際好；'+(sev?'暫時避免買進。':'要看扣掉後的本業獲利再判斷。')],
+ ['data','數字不一致',/對不起來|差距大|以財報為準|減資|分割|面額/,sev=>'交易所和財報的數字對不起來，便宜可能是算錯的；'+(sev?'數字確認前暫時避免買進。':'已改用財報數字，不用因此避開。')],
+ ['jump','營收獲利異常變動',/倍|景氣高峰|景氣循環|轉盈|月營收年增|累計營收年增|極低/,sev=>'營收或獲利突然大增，可能是低基期或景氣高峰，成長不一定持續；'+(sev?'暫時避免追價。':'要確認成長能否持續。')],
+ ['risk','財務經營風險',/沒有獲利|負債比|現金流/,(sev,it)=>(it.some(t=>/沒有獲利/.test(t))?'近一年沒有獲利':it.some(t=>/負債比/.test(t))?'借錢比例偏高':'帳上有賺但沒收到足夠現金')+'，經營不順時股價可能大跌；'+(sev?'暫時避免買進。':'先確認原因再考慮。')]];
+function anoms(c){const a=c.audit;const fl=[...(a?a.flags||[]:[]).map(f=>({t:f.t,sev:!!f.sev})),...(!a?((c.metrics&&c.metrics.flags)||[]).map(t=>({t,sev:false})):[])];
+  const out=[];for(const f of fl){const k=ANOM.find(x=>x[2].test(f.t));if(!k)continue;let o=out.find(x=>x.k===k[0]);if(!o)out.push(o={k:k[0],def:k,sev:false,items:[]});o.sev=o.sev||f.sev;o.items.push(f.t)}
+  return out.sort((x,y)=>(y.sev-x.sev))}
+function anomLines(c){const L=anoms(c);if(!L.length)return '';
+  return `<div class="anom">${L.slice(0,2).map(o=>`<p class="xs ${o.sev?'bad':'wn'}"><b>${o.def[1]}</b>：${o.def[3](o.sev,o.items)}</p>`).join('')}${L.length>2?`<p class="xs mute">另有 ${L.length-2} 類提醒，展開看明細。</p>`:''}${!c.audit?'<p class="xs mute">初步篩選提醒，財報還沒查核。</p>':''}</div>`}
 function auditBox(c){
   const a=c.audit;const pre=(c.metrics&&c.metrics.flags)||[];
   if(!a)return `${pre.length?`<ul class="fl wn">${pre.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`:''}<p class="xs mute">${c.model==='etf'?'ETF 不做個股財報查核，看追蹤指數、費用率、折溢價。':'尚未查核財報（每個交易日收盤後自動查核）。查核前不會成為正式建議。'}</p>`;
@@ -523,7 +536,7 @@ function auditBox(c){
   const corrH=corr.length?`<p class="sm wn" style="margin-top:8px"><b>數據對不起來</b></p><ul class="corr">${corr.map(c=>`<li>${esc(c.field)}：原始 <s>${esc(c.raw)}</s> → ${c.use==='calc'?'修正為':''} <b>${esc(c.fixed)}</b><br><span class="xs mute">原因：${esc(c.reason)}</span></li>`).join('')}</ul>`:'';
   const ckH=ck.length?`<p class="xs mute" style="margin-top:6px">對帳：${ck.map(c=>`${esc(c.item)} 交易所 ${c.raw}／自算 ${c.calc}（${esc(c.how)}）${c.ok?'✓':'✗ 不一致'}`).join('；')}</p>`:'';
   const vH=v?(v.ok?`<p class="sm" style="margin-top:8px"><b>程式估值（${esc(v.method||'本益比')}）</b>：合理價 ${v.fair_lo}～${v.fair_hi}，中間值 ${v.fair_mid}；買進價 ${v.buy_below} 以下（含安全邊際）${v.zone?`・現在 ${esc(v.zone)}`:''}</p><ul class="fl">${(v.note||[]).map(t=>`<li class="xs">${gl(t)}</li>`).join('')}${v.ind_pe?`<li class="xs">同產業（${esc(v.ind||'')}，${v.ind_n} 家）本益比中位數 ${v.ind_pe} 倍；這檔現在 ${v.pe_now??'—'} 倍</li>`:''}</ul>`:`<p class="sm mute" style="margin-top:8px">程式估值：${esc(v.why||'資料不足')}</p>`):'';
-  return `${corrH}${a.flags.length?`<ul class="fl">${a.flags.map(f=>`<li class="${f.sev?'up':'wn'}">${f.sev?'嚴重：':''}${esc(f.t)}</li>`).join('')}</ul>`:'<p class="sm dn">查核沒有發現異常</p>'}<dl class="kv n">${kv.map(([k,x])=>`<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}</dl>${vH}${ckH}<p class="xs mute">查核 ${md(a.date)}・${esc(m.src||'')}・單位 ${esc(m.unit||'元')}</p>`;
+  return `${corrH}${a.flags.length?`<ul class="fl">${a.flags.map(f=>{const k=ANOM.find(x=>x[2].test(f.t));return `<li class="${f.sev?'up':'wn'}">${f.sev?'嚴重・':''}${k?`【${k[1]}】`:'【其他提醒】'}${esc(f.t)}</li>`}).join('')}</ul>`:'<p class="sm dn">財報查核沒有發現異常（只代表數字沒問題，不代表值得買）</p>'}<dl class="kv n">${kv.map(([k,x])=>`<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}</dl>${vH}${ckH}<p class="xs mute">查核 ${md(a.date)}・${esc(m.src||'')}・單位 ${esc(m.unit||'元')}</p>`;
 }
 function pOpp(C){
   const {cur,M}=C;const R=D.research&&D.research.payload||null;const G=R&&R.groups||{};
@@ -540,12 +553,12 @@ function pOpp(C){
       <p class="xs mute" style="margin:2px 0 0">${esc(q.ind||'')}${q.ind?'・':''}${st==='excluded'?`排除原因：${esc(q.exclude_reason||'—')}・${md(q.recheck_on)} 重新評估`:st==='researched'?`AI 研究 ${md(q.last_research)}`:esc(q.reason||'')}</p>${q.trig?`<p class="xs wn" style="margin:2px 0 0">${esc(q.trig)}</p>`:''}</div>`).join('')}${st==='pending'&&L2.length>candN?`<button class="more3" data-more>再顯示 ${Math.min(30,L2.length-candN)} 檔（還有 ${L2.length-candN} 檔）</button>`:''}</div>`}).join(''):`<div class="empty">待研究名單會在下一次收盤掃描後建立。</div>`;
   }else if(oppSeg==='cand'){
     const list=merged.filter(c=>candModel==='all'||c.models.includes(candModel));
-    const tag=c=>c.model==='etf'?'':!c.audit?'<span class="tag">未查核</span>':c.audit.severe?'<span class="tag bad">嚴重異常</span>':c.audit.flags.length?'<span class="tag flag">有異常</span>':'<span class="tag okk">查核通過</span>';
+    const tag=c=>c.model==='etf'?'':!c.audit?'<span class="tag">未查核</span>':c.audit.severe?'<span class="tag bad">嚴重異常</span>':c.audit.flags.length?'<span class="tag flag">有異常</span>':'<span class="tag okk">財報查核通過</span>';
     const met=c=>{const m=c.metrics||{};if(c.models.includes('etf'))return [m.cls,`成交 ${m.value_e} 百萬`].join('・');
       return [['pe',m.pe],['yld',m.yld],['roe_est',m.roe_est],['yoy',m.yoy],['dd',m.dd]].filter(x=>x[1]!=null).slice(0,3).map(([k,v])=>`${MET[k]} ${fmtMet(k,v)}`).join('・')};
     body=`<div class="chips">${[['all','全部'],...Object.entries(MODEL)].map(([k,v])=>`<button data-m="${k}" class="${candModel===k?'on':''}">${v} ${k==='all'?merged.length:merged.filter(c=>c.models.includes(k)).length}</button>`).join('')}</div>
-     <p class="xs mute">收盤後全市場篩選，同一檔入選多個模型會合併。異常數據只標記不刪除；ROE 是用淨值比 ÷ 本益比估算，財報 ROE 以查核結果為準。<b>候選不是建議。</b></p>
-     <p class="xs mute" style="margin-top:6px">共 ${list.length} 檔，依分數高到低排列。</p><div class="list" style="margin-top:8px">${list.length?list.slice(0,candN).map(c=>`<details class="row"><summary><div class="rt"><b>${esc(c.name)} <span class="mute sm">${esc(c.code)}</span></b><span class="n sm">${c.metrics&&c.metrics.close||''}</span></div><div class="rm"><span>${c.models.map(x=>MODEL[x]).join('、')}</span><span>${tag(c)} ${researched.has(c.code)?'<span class="tag ai">AI 研究過</span>':'<span class="tag rule">待 AI 分析</span>'}</span></div><p class="xs mute">${esc(met(c))}</p></summary>
+     <p class="xs mute">收盤後全市場篩選，同一檔入選多個模型會合併。異常數據只標記不刪除；ROE 是用淨值比 ÷ 本益比估算，財報 ROE 以查核結果為準。<b>候選不是建議。</b>「財報查核通過」只代表數字沒有問題，不代表值得買；「AI 研究過」只代表 AI 看過，結論請看值得買／等價格／觀察，不代表推薦。</p>
+     <p class="xs mute" style="margin-top:6px">共 ${list.length} 檔，依分數高到低排列。</p><div class="list" style="margin-top:8px">${list.length?list.slice(0,candN).map(c=>`<details class="row"><summary><div class="rt"><b>${esc(c.name)} <span class="mute sm">${esc(c.code)}</span></b><span class="n sm">${c.metrics&&c.metrics.close||''}</span></div><div class="rm"><span>${c.models.map(x=>MODEL[x]).join('、')}</span><span>${tag(c)} ${researched.has(c.code)?'<span class="tag ai">AI 研究過</span>':'<span class="tag rule">待 AI 分析</span>'}</span></div><p class="xs mute">${esc(met(c))}</p>${anomLines(c)}</summary>
        <dl class="kv n">${Object.entries(c.metrics||{}).filter(([k])=>MET[k]&&k!=='close').map(([k,v])=>`<dt>${MET[k]}</dt><dd>${esc(fmtMet(k,v))}</dd>`).join('')}</dl>${auditBox(c)}</details>`).join('')+(list.length>candN?`<button class="more3" data-more>再顯示 ${Math.min(30,list.length-candN)} 檔（還有 ${list.length-candN} 檔）</button>`:''):`<div class="empty">${cands.length?'這個模型今天沒有符合條件的標的。':'還沒有篩選結果；下一次收盤掃描後產生。'}</div>`}</div>`;
   }else if(oppSeg==='out'){
     body=`<div class="list" style="margin-top:12px">${L.out.length?L.out.map(x=>`<div class="row"><div class="rt"><b>${esc(x.name)} <span class="mute sm">${esc(x.code)}</span></b><span class="tag">${x.k}</span></div><p class="sm">${esc(x.reason||'')}</p>${x.models?`<p class="xs mute">${esc([].concat(x.models).map(m=>MODEL[m]||m).join('、'))}</p>`:''}</div>`).join(''):`<div class="empty">${R?'這次研究沒有被列為不適合或排除的標的。':'AI 還沒完成全市場研究。'}</div>`}</div>`;
