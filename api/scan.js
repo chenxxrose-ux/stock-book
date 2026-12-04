@@ -181,7 +181,7 @@ export default async function handler(req, res) {
       const rv = await revenue(); const tt = await sbd('tech', { d: T.date }); const O2 = O && O.date === T.date ? O : null;
       const SC = screen({ T, O: O2, rev: rv, TM: tt.m || {}, today: T.date });
       const byM = SC.cands.reduce((a, c) => (a[c.model] = (a[c.model] || 0) + 1, a), {});
-      return res.status(200).json({ date: T.date, otc: !!O2, days: tt.days, U: SC.U, passed: SC.items.length, byM, top: SC.items.sort((a, b) => b.prio - a.prio).slice(0, 8).map(i => i.code + ' ' + i.name + ' ' + i.reason), ind: SC.industries.slice(0, 6) });
+      return res.status(200).json({ date: T.date, otc: !!O2, days: tt.days, U: SC.U, passed: SC.items.length, byM, grades: SC.items.reduce((a, i) => (a[i.grade] = (a[i.grade] || 0) + 1, a), {}), top: SC.items.sort((a, b) => b.prio - a.prio).slice(0, 10).map(i => i.grade + ' ' + i.prio + ' ' + i.code + ' ' + i.name + ' ' + i.reason), ind: SC.industries.slice(0, 6) });
     }
     // 資料驗證：日期必須是今天，且筆數合理
     if (T.date !== today) {
