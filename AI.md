@@ -167,9 +167,19 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 - 推播（plain.push）範例：「你持有的川湖已接近第一停利 74 元，建議賣出 35 股，預估扣除交易成本後可獲利 NT$267。」「東陽跌破停損 61 元，依計畫賣出全部 69 股，預估淨賠 NT$368。」
 - 使用者實際買進後，以實際成本與股數重算（`sb_positions`），原始推薦保留不動。
 
+### J. 全市場掃描與待研究名單（2026-12-04 加入）
+- 範圍：每天收盤後掃描證交所＋櫃買中心當天有成交的**全部**股票與 ETF（`sb_px` 全市場日線、`sb_tech` 全市場均線／回檔／相對強弱）。ETF 分市值型、高股息、產業主題、海外、主動式、債券；槓桿反向、商品期貨 ETF、處置股、注意股、股價低於 10 元、成交太少的另列高風險，**不進一般推薦**。興櫃、權證不在範圍。
+- 模型（程式規則，**不是 AI 研究**）：價值低估、優質合理價、優質回檔、營收成長、景氣復甦、短期波段 swing、產業轉折 turn（3～6 月）、中期成長 growth_m（6～12 月）、ETF。**沒有固定名額**，通過的全部進 `sb_queue`。
+- 待研究名單 `sb_queue`：`select code,name,kind,ind,models,prio,reason,trig from sb_queue where status='pending' order by (trig is not null) desc, prio desc limit 20;`
+  - 每天：從最前面研究，**有 trig（新重大訊息）的優先**；每日至少處理 5 檔、每週日至少 15 檔，時間允許就多做。短中期模型（swing／turn／growth_m）的標的照 H 先 `/api/deep`。
+  - 研究完一定要留下結果：值得買／等價格／觀察寫 advice；不適合或排除寫進 research plan 的 `groups`（每檔附 `reason`，可加 `recheck_days`，預設 30 天後重新評估）。資料庫每天會依這些紀錄把名單標成已研究或排除，**排除不是永久**：到期、出現重大訊息或重新通過篩選就回到待研究。
+  - 研究過但不值得寫 advice 的，也要放進 research plan groups，不能讓它永遠停在待研究。
+- 覆蓋統計 `sb_coverage`（網站機會頁顯示）：全市場數量、今日掃描、資料缺漏、初步通過、AI 已研究、待研究、各類數量、各產業營收年增中位數。報告時要分清楚「程式初步篩選」和「AI 已研究」，不能把前者說成後者。
+- 各產業都要看（半導體、AI 電子、金融、汽車零組件、生技醫療、食品民生、航運、工業機械、營建、能源、電信等），不預設哪個產業好；用 `sb_coverage.p->'industries'` 找營收中位數轉正、成長比例提高的產業，主動研究其中的 turn 候選。
+
 ## 每日流程（交易日 18:37）
 1. 讀資料；今天 scan 沒成功 → 記 ai_daily 失敗並結束。
-2. 事件：盤中 `stop_hit`／`target1`／`target2`／`review_due`／`news`（照 H 判斷是否照計畫出場，推播附股數與淨損益金額）、`alert`、`below_range`（跌破買進區間→照 G 重新研究）、已記錄的分批交易（照 G 只推剩下批次）、`entry`（到價→照 C 重新確認）、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`、資料版本變動、14 天內沒研究過的新高分候選（每天最多 2 檔，先 `/api/audit`）。
+2. 事件：盤中 `stop_hit`／`target1`／`target2`／`review_due`／`news`（照 H 判斷是否照計畫出場，推播附股數與淨損益金額）、`alert`、`below_range`（跌破買進區間→照 G 重新研究）、已記錄的分批交易（照 G 只推剩下批次）、`entry`（到價→照 C 重新確認）、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`、資料版本變動、待研究名單（照 J，每日至少 5 檔，有新重大訊息的優先，個股先 `/api/audit`）。
 3. 沒事件 → 寫 daily plan（no_trade、白話 plain.do／why，可附 0～1 個跟今天市場有關的觀念），記 ai_daily，用 no_reply_needed 結束。
 4. 有事件 → 查證、估值、比較現有組合，寫 advice（白話＋專業）與 daily plan，教過的觀念寫 sb_learn，討論串 3 行內告訴使用者。
 

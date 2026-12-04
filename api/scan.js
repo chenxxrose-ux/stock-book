@@ -3,6 +3,8 @@
 import { sbw, sba, sbd, authed } from './_sb.js';
 import { auditOne } from './audit.js';
 import { pushPending } from './_push.js';
+import { fetchDay, saveDay } from './px.js';
+import { screen } from './_screen.js';
 
 const UA = { 'user-agent': 'Mozilla/5.0 (stock-book personal tracker)', accept: 'application/json' };
 const num = v => { if (v == null) return NaN; const s = String(v).replace(/[,\s+]/g, ''); if (s === '' || s === '--' || s === '-') return NaN; return Number(s); };
@@ -110,7 +112,7 @@ async function revenue() {
   return Object.keys(map).length > 500 ? { ym, map } : null;
 }
 
-const MODEL = { swing: '短中期動能', value: '價值低估', growth: '營收獲利成長', quality: '優質合理價', recovery: '景氣復甦', pullback: '優質回檔', etf: '長期配置 ETF' };
+const MODEL = { swing: '短期波段', turn: '產業轉折', growth_m: '中期成長', value: '價值低估', growth: '營收獲利成長', quality: '優質合理價', recovery: '景氣復甦', pullback: '優質回檔', etf: '長期配置 ETF' };
 // 六種模型（第六種「優質回檔」要歷史價，在 handler 裡補）。排除：低價股、成交額過低（流動性）、虧損或無本益比、營收大幅衰退
 function models(T, O, rev, log) {
   const out = { value: [], growth: [], quality: [], recovery: [], etf: [] };
@@ -257,38 +259,33 @@ export default async function handler(req, res) {
     // 全市場六種規則模型（只產生候選名單，不是建議；AI 要再深入研究）
     const rev = await revenue();
     if (!rev) log.push('月營收抓取失敗，成長／復甦模型略過');
-    const cands = models(T, O && O.date === today ? O : null, rev, log);
-    // 優質公司回檔：品質模型前 12 名查一年歷史價，回檔 15% 以上才列入
-    for (const c of cands.filter(c => c.model === 'quality').slice(0, 12)) {
-      try {
-        const h = await history(c.code, from); if (h.length < 120) continue;
-        const hi = Math.max(...h.slice(-250).map(x => x.close)); const close = c.metrics.close; const dd = (close / hi - 1) * 100;
-        if (dd <= -15) cands.push({ model: 'pullback', code: c.code, name: c.name, score: +(-dd + c.metrics.roe_est).toFixed(2), metrics: { ...c.metrics, high52: hi, dd: +dd.toFixed(1), ma60: ma(h, 60) } });
-      } catch {}
+    // 全市場日線存檔＋全市場技術指標（資料庫計算，不再一檔一檔查外部服務）
+    let TM = {}, days = 0;
+    try { const x = await fetchDay(today); if (x.ok) await saveDay(x); const tt = await sbd('tech', { d: today }); TM = tt.m || {}; days = tt.days || 0; }
+    catch (e) { log.push('全市場日線／技術指標失敗：' + String(e.message || e).slice(0, 80)); }
+    // 處置股、注意股（證交所＋櫃買中心公告）
+    const punish = {}, notice = {};
+    for (const [u, box] of [['https://openapi.twse.com.tw/v1/announcement/punish', punish], ['https://openapi.twse.com.tw/v1/announcement/notetrans', notice], ['https://www.tpex.org.tw/openapi/v1/tpex_disposal_information', punish], ['https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_information', notice]]) {
+      try { const d = await getJSON(u, 1); for (const x of d || []) { const c = String(x.Code || x.SecuritiesCompanyCode || x['證券代號'] || '').trim(); if (/^\d{4}$/.test(c)) box[c] = 1; } } catch (e) { log.push('處置／注意名單部分失敗'); }
     }
-    // 短中期動能（swing）：營收成長是上漲理由、趨勢向上、沒有過熱、流動性足夠；只是候選，AI 要做深度研究
-    // 先用營收與流動性挑前 14 檔，再查歷史價看均線與過熱；超過時間就略過，不影響主要掃描
+    let SC;
+    try { SC = screen({ T, O: O && O.date === today ? O : null, rev, TM, punish, notice, today }); }
+    catch (e) { log.push('全市場篩選失敗，改用舊版規則：' + String(e.message || e).slice(0, 80)); SC = { cands: models(T, O && O.date === today ? O : null, rev, log), items: [], U: {}, riskyList: [], industries: [] }; }
+    const cands = SC.cands;
+    // 重新納入：今天有重要重大訊息的公司（就算之前排除過）
+    const triggers = [];
     try {
-      const R0 = rev ? rev.map : {}; const pool = [];
-      for (const [q, pe] of [[T.q, T.pe], [O && O.date === today ? O.q : {}, O && O.pe]]) for (const [code, x] of Object.entries(q || {})) {
-        if (!/^\d{4}$/.test(code) || !pe || !pe[code]) continue; const r = R0[code]; const v = pe[code];
-        if (!r || !(x.close > 10) || !(x.value >= 1e8) || !(v.pe > 0 && v.pe <= 40)) continue;
-        if (!(r.yoy >= 15 && r.cum >= 5 && r.yoy < 300)) continue;
-        pool.push({ code, name: x.name, close: x.close, value: x.value, pe: v.pe, yoy: r.yoy, cum: r.cum, ind: r.ind });
+      const KW = /營收|獲利|盈餘|財測|財務預測|法說|合併|收購|併購|處分|增資|減資|股利|配息|訂單|擴產|停工|停產|裁罰|重編|更正|董事會決議|策略聯盟|得標|簽約/;
+      for (const u of ['https://openapi.twse.com.tw/v1/opendata/t187ap04_L', 'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O']) {
+        try { const d = await getJSON(u, 1); for (const x of d || []) { const c = String(x['公司代號'] || x.SecuritiesCompanyCode || '').trim(); const t = String(x['主旨 '] || x['主旨'] || x.Subject || '').trim(); if (/^\d{4}$/.test(c) && KW.test(t)) triggers.push({ code: c, trig: '重大訊息：' + t.slice(0, 60) }); } } catch {}
       }
-      pool.sort((a, b) => (Math.min(b.yoy, 100) + Math.min(b.cum, 100)) - (Math.min(a.yoy, 100) + Math.min(a.cum, 100)));
-      const t1 = Date.now(); let tx = null; try { tx = await history('TAIEX', from); } catch {}
-      for (let i = 0; i < Math.min(14, pool.length); i += 4) {
-        if (Date.now() - t0 > 38000) { log.push('短中期篩選時間不足，部分略過'); break; }
-        const part = pool.slice(i, i + 4); const hs = await Promise.all(part.map(c => history(c.code, from).catch(() => null)));
-        part.forEach((c, k) => { const h = hs[k]; if (!h || h.length < 130) return;
-          const m20 = ma(h, 20), m60 = ma(h, 60), m60p = h.length > 70 ? h.slice(-70, -10).reduce((s, x) => s + x.close, 0) / 60 : null; const cl = h[h.length - 1].close; const r5 = cl / h[h.length - 6].close - 1;
-          const trend = cl > m20 && m20 > m60 && m60p && m60 > m60p; const hot = cl > m20 * 1.12 || r5 > 0.15;
-          const rel = tx && tx.length > 61 ? ((cl / h[h.length - 61].close) - (tx[tx.length - 1].close / tx[tx.length - 61].close)) * 100 : null;
-          if (!trend || hot) return;
-          cands.push({ model: 'swing', code: c.code, name: c.name, score: +(Math.min(c.yoy, 100) / 2 + Math.min(c.cum, 100) / 2 + (rel || 0)).toFixed(2), metrics: { close: cl, pe: c.pe, yoy: c.yoy, cum: c.cum, ind: c.ind, value_e: Math.round(c.value / 1e6), ma20: +m20.toFixed(2), ma60: +m60.toFixed(2), rel60: rel != null ? +rel.toFixed(1) : null, basis: '營收成長＋均線多頭排列＋未過熱（只是候選，不是建議）' } }); });
-      }
-    } catch (e) { log.push('短中期篩選失敗：' + String(e.message || e).slice(0, 60)); }
+    } catch {}
+    let qc = null; try { qc = await sbd('queue', { items: SC.items, triggers }); } catch (e) { log.push('待研究名單更新失敗：' + String(e.message || e).slice(0, 80)); }
+    try {
+      const byM = cands.reduce((a, c) => (a[c.model] = (a[c.model] || 0) + 1, a), {});
+      await sbd('coverage', { d: today, scan_at: new Date().toISOString(), hist_days: days, universe: SC.U, passed: SC.items.length, by_model: byM, triggers: triggers.length,
+        industries: SC.industries.slice(0, 60), risky: SC.riskyList.slice(0, 400), queue: qc, src: { tse: true, otc: !!(O && O.date === today), rev: rev ? rev.ym : null } });
+    } catch (e) { log.push('覆蓋統計寫入失敗：' + String(e.message || e).slice(0, 80)); }
     const nC = new Set(cands.map(c => c.code)).size;
 
     // 短中期建議的結果追蹤（每一筆正式建議都算，含未成交與停損；不只算你有買的）
