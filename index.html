@@ -72,7 +72,7 @@ p{margin:6px 0 0}
 .mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.mg>div{background:var(--soft);border-radius:10px;padding:8px 10px;min-width:0}.mg span{display:block;font-size:11px;color:var(--mute);line-height:1.3}.mg b{display:block;font-size:17px;line-height:1.3}.mg small{display:block;font-size:12px;color:var(--mute)}
 .mg>div:first-child{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.mg>div:first-child span{display:inline}.mg>div:first-child small{display:inline}.mg b.n{white-space:nowrap}
 small.pc{font-size:12px;font-weight:500;color:var(--mute);margin-left:2px;white-space:nowrap}.hl small.pc{display:block;margin:0}
-.fl a{display:inline-flex;align-items:center;min-height:44px}.chips.hz{margin:12px 0 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.hz button{flex:none}.sp{font-size:12px}.sp th{font-weight:500;color:var(--mute);text-align:right;padding:4px 0 4px 6px;font-size:11px}.sp td{text-align:right;padding:6px 0 6px 6px;white-space:nowrap}.sp td:first-child{text-align:left;color:var(--mute)}.sp b{font-size:12px}.sp small.pc{display:none}
+.fl a{display:inline-flex;align-items:center;min-height:44px}.chips.hz{margin:12px 0 10px;display:grid;grid-template-columns:auto auto auto auto auto;gap:4px}.hz button{padding:0 4px;font-size:13px;white-space:nowrap}.sp{font-size:12px}.sp th{font-weight:500;color:var(--mute);text-align:right;padding:4px 0 4px 6px;font-size:11px}.sp td{text-align:right;padding:6px 0 6px 6px;white-space:nowrap}.sp td:first-child{text-align:left;color:var(--mute)}.sp b{font-size:12px}.sp small.pc{display:none}
 .say{margin:10px 0 0;padding:10px 12px;background:var(--navy-soft);border-radius:10px;font-size:14px;line-height:1.6}
 .adv2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px}.adv2 button{min-height:44px;border:1px solid var(--line);background:transparent;color:var(--mute);font:13px "Noto Sans TC",sans-serif;border-radius:10px;padding:0 12px;cursor:pointer}.adv2 button.on{background:var(--card);color:var(--ink);font-weight:700;border-color:var(--navy)}
 .sig .tag{vertical-align:0}
@@ -550,7 +550,7 @@ function pOpp(C){
     ${verDiff(D.research).length?`<p class="xs wn" style="margin-top:8px">${verDiff(D.research).join('、')}在研究後有變動，下次 AI 分析會重新確認。</p>`:''}</div>`
     :`<div class="pending" style="margin-bottom:12px">${ic('clock')}<div><b>全市場研究尚未完成</b><p class="sm">規則候選要經過財報查核與 AI 研究，才會分到下面各類。</p></div></div>`;
   return `<header class="top"><h1>機會</h1>${status(C)}</header>${head}
-  <div class="chips hz">${[['all','全部'],['s','3 個月內'],['m','3～6 個月'],['g','6～12 個月'],['long','長期存股']].map(([k,v])=>`<button data-h="${k}" class="${oppH===k?'on':''}">${v}</button>`).join('')}</div>
+  <div class="chips hz">${[['all','全部'],['s','3月內'],['m','3～6月'],['g','6～12月'],['long','長期']].map(([k,v])=>`<button data-h="${k}" class="${oppH===k?'on':''}">${v}</button>`).join('')}</div>
   <div class="seg" role="tablist">${segs.slice(0,3).map(([k,v])=>`<button data-seg="${k}" class="${oppSeg===k?'on':''}">${v} ${L[k].length}</button>`).join('')}</div>
   <div class="adv2"><span class="xs mute">進階資料</span>${segs.slice(3).map(([k,v])=>`<button data-seg="${k}" class="${oppSeg===k?'on':''}">${k==='out'?'不適合我的組合':'原始選股候選'}${k==='cand'?'':` ${L[k].length}`}</button>`).join('')}</div>${body}`;
 }
