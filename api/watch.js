@@ -32,6 +32,7 @@ async function material(codes) {
 
 export default async function handler(req, res) {
   if (!authed(req)) return res.status(401).json({ error: 'unauthorized' });
+  if (req.query.probe) { try { const c = String(req.query.probe).split(',').filter(x => /^[0-9A-Z]{4,6}$/.test(x)).slice(0, 5); const q = await mis(c, {}); return res.status(200).json({ ok: true, now: new Date().toISOString(), q }); } catch (e) { return res.status(200).json({ ok: false, error: String(e.message || e) }); } }
   const tp = new Date(Date.now() + 8 * 3600e3); const hm = tp.getUTCHours() * 60 + tp.getUTCMinutes(); const wd = tp.getUTCDay();
   const today = tp.toISOString().slice(0, 10);
   if (req.query.force !== '1' && (wd === 0 || wd === 6 || hm < 540 || hm > 815)) return res.status(200).json({ skipped: 'outside trading hours' });
