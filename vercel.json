@@ -5,6 +5,9 @@
   },
   "api/audit.js": {
    "maxDuration": 60
+  },
+  "api/deep.js": {
+   "maxDuration": 60
   }
  },
  "headers": [

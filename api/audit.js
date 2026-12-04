@@ -3,7 +3,7 @@
 import { sba, sbw, authed } from './_sb.js';
 
 const UA = { 'user-agent': 'Mozilla/5.0 (stock-book personal tracker)' };
-const fm = async (ds, code, from) => {
+export const fm = async (ds, code, from) => {
   for (let i = 0; i < 2; i++) {
     try {
       const r = await fetch(`https://api.finmindtrade.com/api/v4/data?dataset=${ds}&data_id=${code}&start_date=${from}`, { headers: UA, signal: AbortSignal.timeout(15000) });
