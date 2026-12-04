@@ -136,9 +136,18 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 寫入 advice（買賣類、wait）或 weekly／research plan 會自動推播到 iPhone。
 最後記錄：`insert into sb_run(job, ok, data_date, note) values ('ai_daily', true, current_date, '一句話摘要');`（失敗也要記 ok=false 與原因，網站會顯示「分析失敗」）
 
+### G. 分批執行追蹤與方案凍結（2026-12-04 加入）
+- `sb_buyplan` v2：總投入 = 持股總市值 × alloc_pct，**往下取到百元，不得超過上限**；每批股數含手續費（依設定的折扣與最低手續費）後不超過該批預算。寫入時凍結在 `payload.buyplan`，網站顯示凍結值，市值每天變動不會改金額。要改金額只能發新建議並附 `change`。
+- 使用者記錄交易時可標記 `sb_trade.advice_id` + `batch`（第幾批）。分析前先讀這些紀錄：**已完成的批次不得再推薦**；同一檔要發新建議時，batches 只列剩下還沒買的批次，plain 說明「第一批已買 X 股」。
+- 建議之後同一檔有「沒有對應建議」的交易 → 前提改變，網站會標「建議已失效」，當晚要重新計算。
+- 現價跌破 price_lo 3% 以上（時間分批的 ETF 為 10%）→ 掃描產生 `below_range` 重大訊號，網站把方案標為失效。當晚必須重新研究：原因、基本面、是否仍值得買；仍值得就發新建議（新的價格與批次，附 change），不值得就改 watch 或排除。
+- 預估獲利／潛在虧損一定要在 `assumptions` 寫清楚假設、期間與限制，不能暗示保證。
+- 推播：`alert` 等級訊號與所有 AI 建議（含賣出、建議變更）不受 5 天去重限制；只有一般 `warn` 提醒會去重。
+- 每日教學：一次一個觀念，用使用者實際持股舉例（寫在 sb_learn 的 example），已教過的 key 不重複（改寫錯誤內容用 revised）。
+
 ## 每日流程（交易日 18:37）
 1. 讀資料；今天 scan 沒成功 → 記 ai_daily 失敗並結束。
-2. 事件：`alert`、`entry`（到價→照 C 重新確認）、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`、資料版本變動、14 天內沒研究過的新高分候選（每天最多 2 檔，先 `/api/audit`）。
+2. 事件：`alert`、`below_range`（跌破買進區間→照 G 重新研究）、已記錄的分批交易（照 G 只推剩下批次）、`entry`（到價→照 C 重新確認）、`recheck`（價格比上次建議變動 8% 以上）、`recheck_hold`、資料版本變動、14 天內沒研究過的新高分候選（每天最多 2 檔，先 `/api/audit`）。
 3. 沒事件 → 寫 daily plan（no_trade、白話 plain.do／why，可附 0～1 個跟今天市場有關的觀念），記 ai_daily，用 no_reply_needed 結束。
 4. 有事件 → 查證、估值、比較現有組合，寫 advice（白話＋專業）與 daily plan，教過的觀念寫 sb_learn，討論串 3 行內告訴使用者。
 

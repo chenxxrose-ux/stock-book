@@ -9,7 +9,7 @@ export async function pushPending() {
   const msgs = [];
   const recent = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
   const IMP = { alert: '重要', warn: '注意' };
-  const sig = (u.signals || []).filter(s => (s.level === 'alert' || s.level === 'warn') && s.date >= recent && !s.dup); // 舊訊號不補推；同一檔同一種訊號 5 天內推過就不再推（仍標記已處理）
+  const sig = (u.signals || []).filter(s => (s.level === 'alert' || s.level === 'warn') && s.date >= recent && !s.dup); // 舊訊號不補推；一般提醒（warn）同一檔同一種 5 天內推過就不再推；重大風險（alert）每次都推；AI 建議與建議變更不去重
   if (sig.length) msgs.push({ title: sig.length === 1 ? '存股小本：' + sig[0].text.split('。')[0] : `存股小本：${sig.length} 個持股訊號`, body: sig.map(s => `【${IMP[s.level]}】${s.text}`).join('\n').slice(0, 300) });
   const act = (u.advice || []).filter(a => !['hold', 'watch', 'dca'].includes(a.cat));
   // 白話推播：發生什麼事、跟你有什麼關係、現在要做什麼、為什麼（AI 寫在 payload.plain.push；沒有就用「我該怎麼做」）

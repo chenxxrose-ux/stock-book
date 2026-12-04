@@ -239,6 +239,13 @@ export default async function handler(req, res) {
       const ch = (m.close / Number(a.price_at) - 1) * 100;
       if (Math.abs(ch) >= 8) S(a.code, 'recheck', 'warn', `${m.name} 收 ${m.close}，比 AI 上次建議時（${a.price_at}）${ch > 0 ? '漲' : '跌'}了 ${Math.abs(ch).toFixed(1)}%，原本的建議可能不適用了。不用動作，今晚 AI 會用新價格重新判斷。`);
     }
+    // 跌破買進區間：原本的分批計畫先失效，今晚 AI 重新研究（重大風險，一定推播）
+    for (const a of st.active || []) {
+      if (!['buy', 'add'].includes(a.cat)) continue;
+      const m = M[a.code]; const lo = Number(a.price_lo); if (!(m && m.date === today && lo)) continue;
+      const timed = Array.isArray(a.batches) && a.batches.some(b => b && b.when);
+      if (m.close < lo * (timed ? 0.9 : 0.97)) S(a.code, 'below_range', 'alert', `${a.name || m.name} 收 ${m.close}，跌破建議買進區間下緣 ${lo}。先不要照原本的分批計畫買：跌這麼多可能是公司或市場狀況變了。今晚 AI 會重新研究，給新的建議或取消。`);
+    }
     for (const c of st.holding_changed || []) S(c, 'recheck_hold', 'info', `${c} 你的持股剛有變動，今晚 AI 會用新的股數重新計算比例和建議。`);
     // 扣款日前一天提醒（每月 30 號；2 月用月底）
     const t = new Date(today + 'T00:00:00Z'); const dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
