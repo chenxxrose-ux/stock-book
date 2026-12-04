@@ -42,17 +42,29 @@ export async function tpexDay(d) {
   for (const r of t.data) { const c = num(r[icl]); const code = String(r[ic]).trim(); if (c && /^[0-9A-Z]{4,6}$/.test(code)) rows.push({ code, o: num(r[io]), h: num(r[ih]), l: num(r[il]), c, v: num(r[iv]), amt: num(r[ia]) }); }
   return { holiday: rows.length < 100, rows };
 }
-export async function fetchDay(d) {
+// 三大法人買賣超（股數）：上市 T86、上櫃 三大法人買賣明細；全部股票一次取得
+async function chips(d) {
+  const out = {};
+  const [a, b] = await Promise.allSettled([
+    getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${d.replace(/-/g, '')}&selectType=ALLBUT0999&response=json`),
+    getJSON(`https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date=${encodeURIComponent(d.replace(/-/g, '/'))}&response=json`)]);
+  if (a.status === 'fulfilled' && a.value.stat === 'OK') for (const r of a.value.data || []) out[String(r[0]).trim()] = { fi: (num(r[4]) || 0) + (num(r[7]) || 0), it: num(r[10]), dl: num(r[11]) };
+  if (b.status === 'fulfilled') { const t = (b.value.tables || [])[0]; for (const r of (t && t.data) || []) out[String(r[0]).trim()] = { fi: num(r[10]), it: num(r[13]), dl: num(r[22]) }; }
+  return out;
+}
+export async function fetchDay(d, withChips = true) {
   const [a, b] = await Promise.allSettled([twseDay(d), tpexDay(d)]);
   if (a.status !== 'fulfilled') throw new Error('上市 ' + d + '：' + String(a.reason && a.reason.message || a.reason).slice(0, 80));
   if (a.value.holiday) return { d, ok: false, n: 0, rows: [] };
   const rows = a.value.rows.concat(b.status === 'fulfilled' ? b.value.rows : []);
-  return { d, ok: true, n: rows.length, otc: b.status === 'fulfilled' && !b.value.holiday, rows };
+  let ch = {}; if (withChips) try { ch = await chips(d); } catch {}
+  for (const r of rows) { const c = ch[r.code]; if (c) Object.assign(r, c); }
+  return { d, ok: true, n: rows.length, otc: b.status === 'fulfilled' && !b.value.holiday, chips: Object.keys(ch).length, rows };
 }
 export async function saveDay(x) {
   // 分段寫入，避免單次請求太大
   for (let i = 0; i < x.rows.length; i += 1500) await sbd('px', { d: x.d, rows: x.rows.slice(i, i + 1500) });
-  await sbd('px_day', { d: x.d, ok: x.ok, n: x.n, src: x.ok ? (x.otc ? '證交所＋櫃買中心' : '證交所（櫃買缺）') : '休市' });
+  await sbd('px_day', { d: x.d, ok: x.ok, n: x.n, src: x.ok ? (x.otc ? '證交所＋櫃買中心' : '證交所（櫃買缺）') + (x.chips ? '＋法人' : '') : '休市' });
 }
 
 export default async function handler(req, res) {
@@ -62,10 +74,16 @@ export default async function handler(req, res) {
     let dates = [];
     if (req.query.date) dates = [String(req.query.date)];
     else if (req.query.backfill) dates = await sbd('px_next', { n: Math.min(8, Number(req.query.backfill) || 4) });
+    // 只補法人資料（近 100 天）：已經有日線但還沒有法人買賣超的日子
+    if (req.query.chipfill) {
+      const ds = await sbd('chip_next', { n: Math.min(8, Number(req.query.chipfill) || 4) });
+      for (const d of ds) { if (Date.now() - t0 > 45000) break; try { const ch = await chips(d); const rows = Object.entries(ch).map(([code, x]) => ({ code, ...x })); for (let i = 0; i < rows.length; i += 2000) await sbd('chips', { d, rows: rows.slice(i, i + 2000) }); done.push({ d, chips: rows.length }); } catch (e) { fail.push({ d, e: String(e.message || e).slice(0, 100) }); } await new Promise(z => setTimeout(z, 1500)); }
+      return res.status(200).json({ ok: !fail.length, done, fail });
+    }
     for (const d of dates) {
       if (Date.now() - t0 > 45000) break;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-      try { const x = await fetchDay(d); if (!x.ok && !x.n && req.query.date) { done.push({ d, holiday: true }); await saveDay(x); continue; } await saveDay(x); done.push({ d, n: x.n, ok: x.ok }); }
+      try { const x = await fetchDay(d, new Date(d) > new Date(Date.now() - 100 * 864e5)); if (!x.ok && !x.n && req.query.date) { done.push({ d, holiday: true }); await saveDay(x); continue; } await saveDay(x); done.push({ d, n: x.n, ok: x.ok }); }
       catch (e) { fail.push({ d, e: String(e.message || e).slice(0, 100) }); }
       await new Promise(z => setTimeout(z, 1500)); // 對官方網站客氣一點（避免被限流）
     }

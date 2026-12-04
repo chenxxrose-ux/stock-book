@@ -5,6 +5,9 @@
 const med = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 const r1 = x => x == null || !isFinite(x) ? null : +(+x).toFixed(1);
 
+// 均線位置分數：多頭排列 100、站上季線 70、其餘 30
+const x60 = (t, c) => c > t.ma20 && t.ma20 > t.ma60 && t.ma60_up ? 100 : c > t.ma60 ? 70 : 30;
+
 export function etfClass(code, name) {
   if (/[LR]$/.test(code) || /正2|反1|反向|槓桿|2X|兩倍|正向/i.test(name)) return '槓桿反向';
   if (/原油|黃金|白銀|期貨|VIX|美元指數|日圓|黃豆|小麥|商品/.test(name)) return '商品期貨';
@@ -18,7 +21,7 @@ export function etfClass(code, name) {
 export const RISKY_ETF = new Set(['槓桿反向', '商品期貨']);
 
 // 主函式：回傳候選（每個模型全部通過者）、待研究名單項目、覆蓋統計
-export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
+export function screen({ T, O, rev, TM, punish = {}, notice = {}, today, waits = {}, trig = {} }) {
   const R = rev ? rev.map : {};
   const markets = [[T.q, T.pe, 'tse'], [O ? O.q : {}, O ? O.pe : null, 'otc']];
   const U = { stock: { tse: 0, otc: 0 }, etf: {}, other: 0, risky: {}, scanned: 0, missing: { no_pe: 0, no_rev: 0, short_hist: 0 } };
@@ -42,7 +45,10 @@ export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
       continue;
     }
     U.stock[mkt]++;
-    const why = punish[code] ? '處置股' : notice[code] ? '注意股' : !(x.close >= 10) ? '股價低於 10 元' : !(amt >= 2e7) ? '日成交金額低於 2,000 萬（流動性不足）' : null;
+    // 低價股不直接等於高風險：虧損、淨值比異常或營收大幅衰退才列高風險，否則照常研究並標註
+    const v0 = pe ? pe[code] : null, r0 = R[code];
+    const weak = !(v0 && v0.pe > 0) || !(v0 && v0.pb >= 0.5) || (r0 && isFinite(r0.cum) && r0.cum <= -20);
+    const why = punish[code] ? '處置股' : notice[code] ? '注意股' : !(amt >= 2e7) ? '日成交金額低於 2,000 萬（流動性不足）' : !(x.close >= 10) && weak ? '低價且虧損或營收大幅衰退' : null;
     if (why) { U.risky[why] = (U.risky[why] || 0) + 1; riskyList.push({ code, name: x.name, why }); continue; }
     const v = pe ? pe[code] : null; const r = R[code];
     if (!v || !(v.pe >= 0)) U.missing.no_pe++;
@@ -66,6 +72,7 @@ export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
     if (r && r.cum > 100) flags.push(`累計營收年增 ${r.cum.toFixed(0)}%`);
     if (v.pe > 0 && v.pe < 5) flags.push(`本益比 ${v.pe} 極低，可能是景氣高峰或一次性獲利`);
     if (t && t.r5 > 15) flags.push(`5 日漲 ${t.r5}%，短線過熱`);
+    if (!(x.close >= 10)) flags.push('股價低於 10 元，跌漲幅度看起來較大，但財務指標正常');
     if ((t && t.amt20 || x.value) < 5e7) flags.push('日成交金額低於 5,000 萬，買賣可能比較不容易成交');
     const ip = r && indPE[r.ind];
     const m = { close: x.close, pe: v.pe || null, yld: v.yld ?? null, pb: v.pb || null, roe_est: roe, flags, value_e: Math.round((t && t.amt20 || x.value) / 1e6), mkt, ind: r ? r.ind : null,
@@ -97,15 +104,55 @@ export function screen({ T, O, rev, TM, punish = {}, notice = {}, today }) {
     if (I && I.n >= 5 && I.yoy >= 5 && I.pos >= 55 && r.yoy > 0 && r.mom > 0 && t && t.ma60 && (t.cross || (x.close > t.ma60 && t.r20 > 0 && t.r20 <= 15 && t.rel60 > 0)) && !hot)
       add('turn', code, x.name, I.yoy + Math.min(r.yoy, 100) / 2 + (t.rel60 || 0) / 2, { ...m, ind_yoy: I.yoy, ind_pos: I.pos, basis: `${r.ind}產業營收中位數年增 ${I.yoy}%、${I.pos}% 公司成長＋股價剛轉強` });
   }
-  // 待研究名單：每檔合併所有通過的模型，依優先順序排隊（短中期與多模型優先）
+  // 待研究名單：每檔合併所有通過的模型，再用七個面向算研究優先分數（每天重算，不是固定排隊）
   const LBL = { swing: '短期波段', turn: '產業轉折', growth_m: '中期成長', growth: '營收成長', value: '價值低估', quality: '優質合理價', recovery: '景氣復甦', pullback: '優質回檔', etf: 'ETF' };
   const by = {};
-  for (const c of cands) { const b = by[c.code] || (by[c.code] = { code: c.code, name: c.name, kind: c.model === 'etf' ? 'etf' : 'stock', mkt: c.metrics.mkt, ind: c.metrics.ind || c.metrics.cls || null, models: [], score: 0, m: c.metrics }); b.models.push(c.model); b.score = Math.max(b.score, c.score); }
+  for (const c of cands) { const b = by[c.code] || (by[c.code] = { code: c.code, name: c.name, kind: c.model === 'etf' ? 'etf' : 'stock', mkt: c.metrics.mkt, ind: c.metrics.ind || c.metrics.cls || null, models: [], score: 0, m: c.metrics }); b.models.push(c.model); b.score = Math.max(b.score, c.score); Object.assign(b.m, c.metrics); }
+  // 財報公布期（季報 5/15、8/14、11/14，年報 3/31）前 20 天：成長股財報可能是催化
+  const td = new Date(today + 'T00:00:00Z'); const y = td.getUTCFullYear();
+  const dls = [`${y}-03-31`, `${y}-05-15`, `${y}-08-14`, `${y}-11-14`, `${y + 1}-03-31`].map(s => new Date(s + 'T00:00:00Z'));
+  const toDl = Math.min(...dls.map(d => (d - td) / 864e5).filter(x => x >= 0));
+  const revFresh = rev && rev.ym && td.getUTCDate() <= 20; // 每月 10 日前公布上月營收，20 日前視為新資料
+  const cl = (x, a = 0, b = 100) => Math.max(a, Math.min(b, x));
   const items = Object.values(by).map(b => {
-    const short = b.models.some(x => ['swing', 'turn', 'growth_m'].includes(x));
-    const prio = +(b.models.length * 10 + (short ? 15 : 0) + Math.min(b.score, 100) / 10 + (b.kind === 'etf' ? -5 : 0)).toFixed(2);
-    const mm = b.m; const bits = [mm.yoy != null ? `營收年增 ${mm.yoy}%` : null, mm.pe ? `本益比 ${mm.pe}` : null, mm.rel60 != null ? `近 60 日比大盤 ${mm.rel60 > 0 ? '+' : ''}${mm.rel60}%` : null, mm.cls || null].filter(Boolean).slice(0, 3);
-    return { code: b.code, name: b.name, kind: b.kind, mkt: b.mkt, ind: b.ind, models: b.models, score: b.score, prio, reason: b.models.map(x => LBL[x]).join('、') + (bits.length ? '：' + bits.join('，') : '') };
+    const m = b.m, t = TM && TM[b.code], etf = b.kind === 'etf';
+    const short = b.models.filter(x => ['swing', 'turn', 'growth_m'].includes(x));
+    const w = waits[b.code]; const nearBuy = w && m.close ? (m.close / w - 1) * 100 : null;
+    const tg = trig[b.code] || null;
+    const why = [];
+    // 1 時效
+    let T1 = 20;
+    if (short.includes('swing')) { T1 = 100; why.push('短期波段訊號'); } else if (short.includes('turn')) { T1 = 90; why.push('產業轉折訊號'); } else if (short.includes('growth_m')) { T1 = 70; why.push('中期成長訊號'); }
+    if (nearBuy != null && nearBuy <= 5) { T1 = 100; why.push(`離先前設定的進場價 ${w} 只差 ${nearBuy.toFixed(1)}%`); }
+    if (tg) { T1 = 100; why.push(tg); }
+    if (!etf && revFresh && m.yoy >= 20) { T1 = Math.max(T1, 60); why.push('剛公布的月營收成長'); }
+    if (!etf && toDl <= 20 && (m.yoy >= 15 || m.cum >= 15)) { T1 = Math.max(T1, 55); why.push(`財報公布期（${Math.round(toDl)} 天內）`); }
+    // 2 財務品質
+    let F = etf ? 60 : (m.pe > 0 ? 40 : 0) + (m.roe_est >= 15 ? 30 : m.roe_est >= 10 ? 15 : 0) + (m.cum >= 0 ? 20 : 0) + (m.yld >= 3 ? 10 : 0) - 15 * (m.flags || []).filter(f => !/成交金額|低於 10 元/.test(f)).length;
+    // 3 估值
+    let V = 20;
+    if (etf) V = t && t.dd <= -10 ? 70 : 50;
+    else if (m.pe > 0 && m.ind_pe) { const q = m.pe / m.ind_pe; V = q <= 0.7 ? 100 : q <= 0.9 ? 75 : q <= 1.1 ? 50 : 25; if (m.yld >= 5) V += 10; }
+    // 4 技術趨勢
+    let Tr = 40;
+    if (t && t.ma60) { Tr = x60(t, m.close); if (t.rel60 > 0) Tr += 10; if (t.r5 > 15 || (t.ma20 && m.close > t.ma20 * 1.12)) Tr -= 30; }
+    // 5 產業
+    const I = !etf && m.ind && IND[m.ind] && IND[m.ind].n >= 5 ? IND[m.ind] : null; const Ind = !I ? 50 : I.yoy >= 10 && I.pos >= 60 ? 100 : I.yoy > 0 ? 60 : 30;
+    // 6 籌碼
+    let Ch = 50; if (t && t.it20 != null && t.fi20 != null) Ch = t.it20 > 0 && t.fi20 > 0 ? 100 : (t.it20 > 0 || t.fi20 > 0) ? 70 : 30;
+    // 7 資料完整度
+    const Dq = 100 - (etf ? 0 : (m.pe ? 0 : 25) + (m.yoy != null ? 0 : 25)) - (t && t.nd >= 120 ? 0 : 25) - (t && t.fi20 != null ? 0 : 15);
+    const comp = { 時效: cl(T1), 財務: cl(F), 估值: cl(V), 趨勢: cl(Tr), 產業: cl(Ind), 籌碼: cl(Ch), 完整度: cl(Dq) };
+    const score = +(comp.時效 * 0.25 + comp.財務 * 0.2 + comp.估值 * 0.15 + comp.趨勢 * 0.15 + comp.產業 * 0.1 + comp.籌碼 * 0.1 + comp.完整度 * 0.05).toFixed(1);
+    const grade = score >= 75 || (comp.時效 >= 90 && score >= 65) ? 'S' : score >= 62 ? 'A' : score >= 50 ? 'B' : score >= 38 ? 'C' : 'D';
+    // 研究資料包：程式先算好的數字，AI 直接判斷，不用重查
+    const pack = { m: { close: m.close, pe: m.pe, ind_pe: m.ind_pe, pb: m.pb, yld: m.yld, roe_est: m.roe_est, yoy: m.yoy, cum: m.cum, cls: m.cls, value_e: m.value_e },
+      t: t ? { ma20: t.ma20, ma60: t.ma60, ma120: t.ma120, ma60_up: t.ma60_up, dd: t.dd, r5: t.r5, r20: t.r20, r60: t.r60, rel60: t.rel60, vol: t.vol, vr: t.vr, hi: t.hi, lo: t.lo } : null,
+      ch: t && t.fi5 != null ? { fi5: t.fi5, fi20: t.fi20, it5: t.it5, it20: t.it20, dl5: t.dl5 } : null,
+      ind: I ? { name: m.ind, yoy: I.yoy, pos: I.pos, r60: I.r60, n: I.n } : null, flags: m.flags || [], models: b.models, near_buy: nearBuy != null ? +nearBuy.toFixed(1) : null, cat: why };
+    const bits = [m.yoy != null ? `營收年增 ${m.yoy}%` : null, m.pe ? `本益比 ${m.pe}` : null, t && t.rel60 != null ? `近 60 日比大盤 ${t.rel60 > 0 ? '+' : ''}${t.rel60}%` : null, m.cls || null].filter(Boolean).slice(0, 3);
+    return { code: b.code, name: b.name, kind: b.kind, mkt: b.mkt, ind: b.ind, models: b.models, score: b.score, prio: score, grade, comp, pack, trig: tg,
+      reason: (why.length ? why.slice(0, 2).join('；') + '｜' : '') + b.models.map(x => LBL[x]).join('、') + (bits.length ? '：' + bits.join('，') : '') };
   });
   const industries = Object.entries(IND).filter(([, a]) => a.n >= 5).map(([k, a]) => ({ ind: k, ...a, passed: items.filter(i => i.ind === k).length })).sort((a, b) => (b.yoy ?? -999) - (a.yoy ?? -999));
   return { cands, items, U, riskyList, industries, indPE };

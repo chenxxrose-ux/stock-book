@@ -275,10 +275,6 @@ export default async function handler(req, res) {
     for (const [u, box] of [['https://openapi.twse.com.tw/v1/announcement/punish', punish], ['https://openapi.twse.com.tw/v1/announcement/notetrans', notice], ['https://www.tpex.org.tw/openapi/v1/tpex_disposal_information', punish], ['https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_information', notice]]) {
       try { const d = await getJSON(u, 1); for (const x of d || []) { const c = String(x.Code || x.SecuritiesCompanyCode || x['證券代號'] || '').trim(); if (/^\d{4}$/.test(c)) box[c] = 1; } } catch (e) { log.push('處置／注意名單部分失敗'); }
     }
-    let SC;
-    try { SC = screen({ T, O: O && O.date === today ? O : null, rev, TM, punish, notice, today }); }
-    catch (e) { log.push('全市場篩選失敗，改用舊版規則：' + String(e.message || e).slice(0, 80)); SC = { cands: models(T, O && O.date === today ? O : null, rev, log), items: [], U: {}, riskyList: [], industries: [] }; }
-    const cands = SC.cands;
     // 重新納入：今天有重要重大訊息的公司（就算之前排除過）
     const triggers = [];
     try {
@@ -287,10 +283,18 @@ export default async function handler(req, res) {
         try { const d = await getJSON(u, 1); for (const x of d || []) { const c = String(x['公司代號'] || x.SecuritiesCompanyCode || '').trim(); const t = String(x['主旨 '] || x['主旨'] || x.Subject || '').trim(); if (/^\d{4}$/.test(c) && KW.test(t)) triggers.push({ code: c, trig: '重大訊息：' + t.slice(0, 60) }); } } catch {}
       }
     } catch {}
+    // 接近先前設定的進場價（等待名單的觸發價、有效買進建議的區間上緣）
+    const waits = {}; for (const wv of st.waits || []) { const t = Number(wv.payload && wv.payload.trigger_price); if (t) waits[wv.code] = t; }
+    for (const a of st.active || []) if (['buy', 'add'].includes(a.cat) && Number(a.price_hi) && !waits[a.code]) waits[a.code] = Number(a.price_hi);
+    const trig = Object.fromEntries(triggers.map(x => [x.code, x.trig]));
+    let SC;
+    try { SC = screen({ T, O: O && O.date === today ? O : null, rev, TM, punish, notice, today, waits, trig }); }
+    catch (e) { log.push('全市場篩選失敗，改用舊版規則：' + String(e.message || e).slice(0, 80)); SC = { cands: models(T, O && O.date === today ? O : null, rev, log), items: [], U: {}, riskyList: [], industries: [] }; }
+    const cands = SC.cands;
     let qc = null; try { qc = await sbd('queue', { items: SC.items, triggers }); } catch (e) { log.push('待研究名單更新失敗：' + String(e.message || e).slice(0, 80)); }
     try {
       const byM = cands.reduce((a, c) => (a[c.model] = (a[c.model] || 0) + 1, a), {});
-      await sbd('coverage', { d: today, scan_at: new Date().toISOString(), hist_days: days, universe: SC.U, passed: SC.items.length, by_model: byM, triggers: triggers.length,
+      await sbd('coverage', { d: today, scan_at: new Date().toISOString(), hist_days: days, universe: SC.U, passed: SC.items.length, by_model: byM, grades: SC.items.reduce((a, i) => (a[i.grade] = (a[i.grade] || 0) + 1, a), {}), triggers: triggers.length,
         industries: SC.industries.slice(0, 60), risky: SC.riskyList.slice(0, 400), queue: qc, src: { tse: true, otc: !!(O && O.date === today), rev: rev ? rev.ym : null } });
     } catch (e) { log.push('覆蓋統計寫入失敗：' + String(e.message || e).slice(0, 80)); }
     const nC = new Set(cands.map(c => c.code)).size;
