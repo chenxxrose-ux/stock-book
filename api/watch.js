@@ -91,7 +91,7 @@ export default async function handler(req, res) {
     for (const a of adv) {
       if (held.has(a.code)) continue; const q = QM[a.code]; if (!q) continue; const p = a.payload || {}; const lo = N(p.price_lo), hi = N(p.price_hi), stop = N(p.stop && p.stop.px);
       if (stop && q.px <= stop) S2(a.code, 'below_range', 'alert', `${a.name} 盤中 ${q.px}（${when(q)}）已跌到停損價 ${stop} 以下，還沒買的話先不要買：這個短中期建議失效，今晚 AI 會重新研究。`);
-      else if (lo && hi && q.px >= lo && q.px <= hi) S2(a.code, 'entry_zone', 'warn', `${a.name} 盤中 ${q.px}（${when(q)}）在建議買進區間 ${lo}～${hi}。要不要買由你決定；買了請在網站記錄，系統才會開始追蹤停利停損。`);
+      else if (lo && hi && q.px >= lo && q.px <= hi) S2(a.code, 'entry_zone', 'warn', `${a.name} 盤中 ${q.px}（${when(q)}）進入研究時設定的價格區間 ${lo}～${hi}。價格到了不等於可以買：請先在網站確認這檔狀態是「符合研究設定的買進條件」（研究仍有效、資料最新）。買不買由你決定；買了請在網站記錄。`);
     }
     const mat = await material([...held, ...(W.holdings || []).map(h => h.code)]);
     for (const m of mat) S2(m.code, 'news', 'warn', `${m.code} 今天發布重大訊息：「${m.title.slice(0, 60)}」。今晚 AI 會判斷對原本的投資理由有沒有影響。`);

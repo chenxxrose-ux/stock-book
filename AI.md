@@ -30,7 +30,7 @@
 ## 分析邏輯
 ### A. 只判斷標的本身值不值得買、現在適不適合進場
 依市場狀況、公司價值、產業前景、使用者實際持股判斷。在 payload 寫 `verdict`（`worth_no_cash` 已停用，資料庫會擋）：
-- `worth_now`：值得買、價格在買進區 → cat=`buy`（新標的）或 `add`（已持有）。必寫：price_lo／price_hi（建議買進價格區間）、`entry`（一次買或分幾批）、**`batches`**（每批價格 `[{"px":68.5},{"px":65.0},{"px":61.8}]`；ETF 用時間分批可寫 `{"px":現價,"when":"約 1 個月後・市價"}`）、**`alloc_pct`**（建議投入占持股總市值的百分比，例如個股 5）、`alloc`（文字說明）、horizon（預計持有多久）、style（短線／波段／長期）、upside／downside（預估獲利空間與潛在虧損，程式算）、exit（什麼情況賣）、priority（多檔機會的推薦順序）。
+- `worth_now`：值得買、價格在買進區 → cat=`buy`（新標的）或 `add`（已持有）。必寫：price_lo／price_hi（建議買進價格區間）、`entry`（一次買或分幾批）、**`batches`**（每批價格 `[{"px":68.5},{"px":65.0},{"px":61.8}]`；ETF 用時間分批可寫 `{"px":現價,"when":"2027/01/12 前後・市價"}`；**when 一律寫實際日期**，不得寫「本週／今天／下週」等相對詞）、**`recheck_below`**（重新評估價：收盤低於此價，網站與推播把建議標為「原建議已失效」；沒寫時程式預設：時間分批＝研究價 −3%、價格分批＝區間下緣 −3%、短中期＝停損價）、**`alloc_pct`**（建議投入占持股總市值的百分比，例如個股 5）、`alloc`（文字說明）、horizon（預計持有多久）、style（短線／波段／長期）、upside／downside（預估獲利空間與潛在虧損，程式算）、exit（什麼情況賣）、priority（多檔機會的推薦順序）。
 - `worth_wait_price`：公司值得投資，但價格偏貴 → cat=`wait`，trigger_price＝估值的 `buy_below`。
 - `watch`：還不確定，要觀察的數據寫清楚 → cat=`watch`。
 - 不適合／排除：寫在 research plan 的 groups。
@@ -212,7 +212,7 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 3. 各模型挑最好的 1 檔（共 2～6 檔）深入研究，照 A 的 verdict 分類；`swing` 模型候選照 H 做深度研究（先 `/api/deep`），符合門檻才發短中期建議。
 3b. 各策略績效（`sb_outcome`、`sb_perf`），樣本不足要明說。
 4. 更新 `sb_etf_meta`。
-5. weekly plan：points、next_week、allocation（目標配置）、portfolio_compare（現有 vs 新機會、建議配置比例），plain 含 push 與 1 個觀念。
+5. weekly plan：points、next_week、allocation（目標配置，**必須是陣列** `[{"code":"006208","label":"台灣大盤","pct":50}]`，pct 為 0～100 數字；只有方向說明時寫在 points，不得把文字放進 allocation）、portfolio_compare（現有 vs 新機會、建議配置比例），plain 含 push 與 1 個觀念。
 6. 記 ai_weekly，討論串 5 行內摘要。
 
 ## 全市場研究（kind = research）
@@ -220,3 +220,9 @@ select sb_ai('plan', $j${"kind":"daily","no_trade":true,"payload":{
 2. 照 A 分類：worth_now／worth_wait_price／watch 寫 advice；不適合與排除寫 research plan 的 groups（每檔 reason 白話、有錯誤數據就附 raw → fixed）。
 3. research plan payload：summary、counts、priority（推薦優先順序與建議配置比例，不寫金額）、portfolio_compare、groups、plain（do／why／push／learn）。
 4. 記 ai_research。
+
+## L. 統一建議狀態（2026-12-13 使用者規格）
+網站 `advState()` 是唯一的狀態來源，首頁、持股、機會、推播用同一規則。七種狀態：目前無須操作／符合研究設定的買進條件／尚未符合價格條件／持續觀察／建議重新研究中／原建議已失效／不符合目前投資條件。
+- 價格進入區間**不等於**值得買：還要研究有效（未過 valid_until）、行情最新、AI 沒失敗、投資設定沒變、沒有跌破 recheck 線。
+- 時間分批的第一批原訂日期過了 7 天仍未執行 → 建議重新研究中；比研究價高 8% 以上 → 建議重新研究中。
+- AI 每天分析時，遇到「原建議已失效／重新研究中」的標的要優先重新評估：發新建議（新紀錄）或明確取消。文字中的時間一律寫實際日期。

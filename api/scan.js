@@ -253,9 +253,13 @@ export default async function handler(req, res) {
     // 跌破買進區間：原本的分批計畫先失效，今晚 AI 重新研究（重大風險，一定推播）
     for (const a of st.active || []) {
       if (!['buy', 'add'].includes(a.cat)) continue;
-      const m = M[a.code]; const lo = Number(a.price_lo); if (!(m && m.date === today && lo)) continue;
+      // 與網站 recheck() 同一規則：recheck_below → 短中期停損價 → 依時間分批：研究價 −3% → 買進區間下緣 −3%
+      const m = M[a.code]; if (!(m && m.date === today)) continue;
+      const lo = Number(a.price_lo), ref = Number(a.price_at) || lo, rb = Number(a.recheck_below), stop = Number(a.stop);
       const timed = Array.isArray(a.batches) && a.batches.some(b => b && b.when);
-      if (m.close < lo * (timed ? 0.9 : 0.97)) S(a.code, 'below_range', 'alert', `${a.name || m.name} 收 ${m.close}，跌破建議買進區間下緣 ${lo}。先不要照原本的分批計畫買：跌這麼多可能是公司或市場狀況變了。今晚 AI 會重新研究，給新的建議或取消。`);
+      const swing = a.strategy && a.strategy !== 'long';
+      const line = rb ? rb : swing && stop ? stop : timed && ref ? +(ref * 0.97).toFixed(2) : lo ? +(lo * 0.97).toFixed(2) : null;
+      if (line && m.close < line) S(a.code, 'below_range', 'alert', `${a.name || m.name} 收 ${m.close}，低於研究時設定的重新評估線 ${line}（研究時價格 ${ref}）。原本的建議先失效，不要照原計畫買。今晚 AI 會重新評估，給新的建議或取消。`);
     }
     for (const c of st.holding_changed || []) S(c, 'recheck_hold', 'info', `${c} 你的持股剛有變動，今晚 AI 會用新的股數重新計算比例和建議。`);
     // 扣款日前一天提醒（每月 30 號；2 月用月底）
