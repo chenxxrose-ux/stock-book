@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026120408">
+<meta name="build" content="2026121301">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F6F5F2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -626,6 +626,15 @@ function stratPerf(C){
    ${open.length?`<dt>全部同時停損</dt><dd>約 ${amt(stopLoss)}，占持股 ${C.mv?(Math.abs(stopLoss)/C.mv*100).toFixed(1):'—'}%</dd>`:''}</dl>
    <p class="xs mute">短中期：每筆正式建議都追蹤（隔天起最低價碰到第一批買價才算成交；同一天碰到停損與停利保守算停損；到期用收盤價出場），報酬已扣手續費與證交稅。長期：用建議後 7～365 天的報酬。歷史回測不混在這裡。</p>`;}
 const avgN=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+// 目標配置：AI 週計畫可能存成陣列、物件（代號→比例）或文字說明；統一成 [{code,label,pct}]，無法解析就回傳 null（只顯示文字）
+function normAlloc(x,rows){
+  const nm=c=>{const r=rows.find(y=>y.code===c);return r?r.name:c};
+  let a=null;
+  if(Array.isArray(x))a=x.map(o=>o&&typeof o==='object'?{code:String(o.code||''),label:o.label||nm(String(o.code||'')),pct:N(o.pct)}:null);
+  else if(x&&typeof x==='object')a=Object.entries(x).map(([k,v])=>({code:k,label:nm(k),pct:N(typeof v==='object'&&v?v.pct:v)}));
+  if(!a)return null;a=a.filter(o=>o&&o.code&&isFinite(o.pct)&&o.pct>=0&&o.pct<=100);
+  return a.length?a:null;
+}
 function pAsset(C){
   const {rows,mv,mo}=C;const E=D.etf||{};
   const priced=rows.filter(r=>r.v!=null);
@@ -641,7 +650,7 @@ function pAsset(C){
   const sect={};priced.forEach(r=>{const s=E[r.code]&&E[r.code].sectors;if(Array.isArray(s))s.forEach(x=>sect[x.name]=(sect[x.name]||0)+r.v*N(x.pct)/100)});
   const sectTop=Object.entries(sect).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const ov=[];for(let i=0;i<priced.length;i++)for(let j=i+1;j<priced.length;j++){const a=E[priced[i].code],b=E[priced[j].code];if(!a||!b||!Array.isArray(a.top)||!Array.isArray(b.top))continue;const bn=new Map(b.top.map(x=>[x.name,N(x.pct)]));let o=0;a.top.forEach(x=>{if(bn.has(x.name))o+=Math.min(N(x.pct),bn.get(x.name))});if(o>0)ov.push({a:priced[i].name,b:priced[j].name,o})}
-  const alloc=D.weekly&&D.weekly.payload.allocation;
+  const allocRaw=D.weekly&&D.weekly.payload&&D.weekly.payload.allocation;const alloc=normAlloc(allocRaw,rows);const allocNote=!alloc&&typeof allocRaw==='string'?allocRaw:'';
   let rebal='';
   if(alloc&&mo){const fut=mv+mo;const gaps=alloc.map(x=>{const r=rows.find(y=>y.code===x.code);return{...x,gap:Math.max(0,fut*x.pct/100-(r&&r.v||0))}});const g=gaps.reduce((s,x)=>s+x.gap,0);
     if(g>0)rebal=`<p class="sm" style="margin-top:14px"><b>用新資金往目標靠（不賣股）</b></p>${gaps.filter(x=>x.gap>0).map(x=>`<div class="rm n"><span>${esc(x.label)}</span><span>${money(Math.round(mo*x.gap/g/100)*100)}</span></div>`).join('')}<p class="xs mute">下個月扣款 ${money(mo)} 依各部位離目標的差額比例分配，四捨五入到百元；實際調整以 AI 建議為準。</p>`}
@@ -673,7 +682,7 @@ function pAsset(C){
    ${haveT.length&&mv?say(`台積電${noMeta.length?'至少':'約'}占你持股 ${(tsmc/mv*100).toFixed(0)}%${tsmc/mv>0.25?'：台積電大跌時，你的資產會明顯受影響。':'。'}`):''}
    ${noMeta.length?`<div style="margin-top:${haveT.length||sectTop.length?'12px':'0'}">${todo('待分析：ETF 成分資料',`台積電曝險、產業比重、成分重疊要用各 ETF 最新持股計算；AI 週日檢討會從投信官網更新（還缺 ${noMeta.map(r=>esc(r.name)).join('、')}）。`)}</div>`:''}</div>
   <h2>目前 vs 目標</h2>
-  <div class="card">${alloc?`<div class="cmp xs mute" style="margin-top:0"><span></span><span><span style="color:var(--navy)">▬</span> 目前　<span style="opacity:.6">▬</span> 目標</span><span></span></div>${alloc.map(x=>{const r=rows.find(y=>y.code===x.code);const w=r&&r.w||0;return `<div class="cmp"><span>${esc(x.label)}</span><span class="tr"><i class="c" style="width:${w}%"></i><i class="t" style="width:${x.pct}%"></i></span><span class="n" style="text-align:right">${w.toFixed(0)}%／${x.pct}%</span></div>`}).join('')}${rebal}${(()=>{const g=alloc.map(x=>{const r=rows.find(y=>y.code===x.code);return{...x,d:(r&&r.w||0)-x.pct}}).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))[0];return g?say(`離目標最遠的是 ${esc(g.label)}：目前比目標${g.d>0?'多':'少'} ${Math.abs(g.d).toFixed(0)} 個百分點。${Math.abs(g.d)>=5?(g.d>0?'先不用賣，新的錢少放這檔；':'新的錢可以優先放這檔；')+'要不要改扣款金額由你決定。':'差距不大，扣款不用調整。'}`):''})()}<p class="xs mute">目標來自 AI 週檢討（${dt(D.weekly.created)}）。</p>`:todo('待分析','目標配置由 AI 週日檢討產生，之後會在這裡比較目前與目標，並算出新資金怎麼分。')}</div>
+  <div class="card">${alloc?`<div class="cmp xs mute" style="margin-top:0"><span></span><span><span style="color:var(--navy)">▬</span> 目前　<span style="opacity:.6">▬</span> 目標</span><span></span></div>${alloc.map(x=>{const r=rows.find(y=>y.code===x.code);const w=r&&r.w||0;return `<div class="cmp"><span>${esc(x.label)}</span><span class="tr"><i class="c" style="width:${w}%"></i><i class="t" style="width:${x.pct}%"></i></span><span class="n" style="text-align:right">${w.toFixed(0)}%／${x.pct}%</span></div>`}).join('')}${rebal}${(()=>{const g=alloc.map(x=>{const r=rows.find(y=>y.code===x.code);return{...x,d:(r&&r.w||0)-x.pct}}).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))[0];return g?say(`離目標最遠的是 ${esc(g.label)}：目前比目標${g.d>0?'多':'少'} ${Math.abs(g.d).toFixed(0)} 個百分點。${Math.abs(g.d)>=5?(g.d>0?'先不用賣，新的錢少放這檔；':'新的錢可以優先放這檔；')+'要不要改扣款金額由你決定。':'差距不大，扣款不用調整。'}`):''})()}<p class="xs mute">目標來自 AI 週檢討（${dt(D.weekly.created)}）。</p>`:allocNote?`<p class="sm" style="margin:0">${esc(allocNote)}</p><p class="xs mute">AI 週檢討（${dt(D.weekly.created)}）這次只給方向說明，沒有給各檔的目標比例，所以不畫比較圖、也不試算新資金分配。</p>`:todo('待分析','目標配置由 AI 週日檢討產生，之後會在這裡比較目前與目標，並算出新資金怎麼分。')}</div>
   <h2>定期定額 <small>每月 ${money(mo)}</small></h2>
   <div class="list">${rows.filter(r=>N(r.monthly)).map(r=>`<div class="row" style="padding:12px 16px"><div class="rt"><span>${esc(r.name)}</span><span class="n">${money(r.monthly)}</span></div><div class="bar"><i style="width:${r.monthly/mo*100}%;background:${r.col}"></i></div><div class="rm"><span>每月 ${r.dca_day||30} 號</span><span class="n">${(r.monthly/mo*100).toFixed(0)}%</span></div></div>`).join('')||'<div class="empty">沒有設定定期定額。</div>'}</div>
   ${mo?say(`你的扣款有 ${(rows.filter(r=>N(r.monthly)&&cls(r)==='台股').reduce((t,r)=>t+N(r.monthly),0)/mo*100).toFixed(0)}% 買台股。${alloc?'要不要調整，看上面「目前 vs 目標」的差距；':'目標配置還沒產生，先不用改扣款；'}改不改由你決定。`):''}
@@ -782,7 +791,8 @@ let CC=null;
 function render(){
   const C=calc();CC=C;
   const P={home:pHome,hold:pHold,opp:pOpp,asset:pAsset,set:pSet}[tab];
-  $('app').innerHTML=(loadErr?`<div class="pending" style="margin-bottom:10px">${ic('warn')}<div class="sm">重新載入失敗（${esc(loadErr)}），下面是上次載入的資料。</div></div>`:'')+P(C);
+  let body;try{body=P(C)}catch(err){console.error(err);body=`<header class="top"><h1>${esc((TABS.find(t=>t[0]===tab)||[,''])[1])}</h1></header><div class="pending">${ic('warn')}<div><b>這一頁有資料無法顯示</b><p class="sm">${esc(String(err&&err.message||err))}。其他分頁仍可正常使用；資料沒有被修改。</p><div class="btns"><button class="btn" onclick="load()">重新載入</button></div></div></div>`}
+  $('app').innerHTML=(loadErr?`<div class="pending" style="margin-bottom:10px">${ic('warn')}<div class="sm">重新載入失敗（${esc(loadErr)}），下面是上次載入的資料。</div></div>`:'')+body;
   const badge=C.aiFresh?C.cur.filter(a=>[...BUYS,...SELLS,'pause'].includes(a.cat)).length:0;
   $('tabs').hidden=false;
   $('tabs').firstElementChild.innerHTML=TABS.map(([k,v])=>`<a href="#${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''}>${ic(k)}${v}${k==='home'&&badge?`<span class="dot">${badge}</span>`:''}</a>`).join('');
@@ -822,7 +832,7 @@ load();
 </script><script>document.addEventListener('click',e=>{const t=document.getElementById('tip');if(t&&!e.target.closest('.term,#tip'))t.hidden=true},true)
 // 新版自動更新：回到 App 或開啟時檢查線上版本，不同就重新載入（避免 iPhone 主畫面 App 停在舊版）
 ;(function(){const cur=(document.querySelector('meta[name=build]')||{}).content;if(location.protocol==='file:')return;
-  const chk=()=>fetch('/?b='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/name="build" content="([^"]+)"/);if(m&&m[1]!==cur&&!sessionStorage.getItem('sb_up_'+m[1])){sessionStorage.setItem('sb_up_'+m[1],'1');location.reload()}}).catch(()=>{});
+  const chk=()=>fetch('/?b='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/name="build" content="2026121301"]+)"/);if(m&&m[1]!==cur&&!sessionStorage.getItem('sb_up_'+m[1])){sessionStorage.setItem('sb_up_'+m[1],'1');location.reload()}}).catch(()=>{});
   chk();document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});})();
 </script>
 </body></html>
