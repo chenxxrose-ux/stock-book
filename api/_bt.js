@@ -123,7 +123,7 @@ export function cashout(series, monthlyAmt, opt = {}) {
       if (L >= 1 && L > eff[c] && i - lastSell[c] >= gap) { pend.push([c, aFrac, `單檔+${Math.round(g * 100)}%`]); eff[c] = L; } }
     if (rule === 'port' || rule === 'both') { const g = CB > 0 ? U / CB : 0, L = Math.max(Math.floor(g / step), 0);
       if (pEff > 0 && g < (pEff - 1) * step) pEff = L;
-      if (L >= 1 && L > pEff && i - pLast >= (rule === 'both' ? gap : 0)) { const top = codes.filter(c => !bond(c) && sh[c] > 0 && mv(c) > cb[c]).sort((a, b) => (mv(b) - cb[b]) - (mv(a) - cb[a]))[0];
+      if (L >= 1 && L > pEff && i - pLast >= (rule === 'both' || opt.gap ? gap : 0)) { const top = codes.filter(c => !bond(c) && sh[c] > 0 && mv(c) > cb[c]).sort((a, b) => (mv(b) - cb[b]) - (mv(a) - cb[a]))[0];
         if (top && !pend.find(p => p[0] === top)) pend.push([top, frac, `整體+${Math.round(g * 100)}%`]); pEff = L; pLast = i; } }
   }
   const last = dates[dates.length - 1]; const W = codes.reduce((s, c) => s + sh[c] * series[c].m.get(last), 0);
