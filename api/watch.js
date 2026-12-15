@@ -1,4 +1,4 @@
-// 盤中風險監控（交易日 09:00～13:30，每 20 分鐘）：只看短中期部位與有效的短中期建議。
+// 盤中風險監控（交易日 09:00～13:30，每 20 分鐘）：短中期部位、有效的短中期建議，以及所有持股的智慧停利。
 // 行情來源：證交所基本市況報導，拿不到時用 Yahoo Finance（延遲約 20 分鐘）；都會標示成交時間與延遲，不是即時停損單。
 // 這裡只做規則檢查與通知（停損、停利、接近條件、到期、重大訊息）；深度判斷由當晚 AI 分析處理。
 import { sbd, sbw, authed } from './_sb.js';
@@ -94,7 +94,7 @@ export default async function handler(req, res) {
       if (stop && q.px <= stop) S2(a.code, 'below_range', 'alert', `${a.name} 盤中 ${q.px}（${when(q)}）已跌到停損價 ${stop} 以下，還沒買的話先不要買：這個短中期建議失效，今晚 AI 會重新研究。`);
       else if (lo && hi && q.px >= lo && q.px <= hi) S2(a.code, 'entry_zone', 'warn', `${a.name} 盤中 ${q.px}（${when(q)}）進入研究時設定的價格區間 ${lo}～${hi}。價格到了不等於可以買：請先在網站確認這檔狀態是「符合研究設定的買進條件」（研究仍有效、資料最新）。買不買由你決定；買了請在網站記錄。`);
     }
-    // 智慧停利（單檔分級停利，賣出的錢領現金）：行情必須是今天、30 分鐘內的成交價才計算，避免休市或延遲資料發出錯誤指令
+    // 智慧停利（單檔每 +25% 賣當時持股 20%，賣出的錢領現金）：行情必須是今天、30 分鐘內的成交價才計算，避免休市或延遲資料發出錯誤指令
     let prot = null, protNote = '';
     const fresh = q => q && q.qtime && new Date(new Date(q.qtime).getTime() + 8 * 3600e3).toISOString().slice(0, 10) === today && Date.now() - new Date(q.qtime) < 30 * 6e4;
     if (hold.length) {
@@ -102,19 +102,24 @@ export default async function handler(req, res) {
       if (bad.length) protNote = `停利檢查略過：${bad.join('、')} 沒有今天 30 分鐘內的成交價（可能休市、延遲或抓取失敗）`;
       else try {
         prot = await sbd('protect', { px: Object.fromEntries(hold.map(c => [c, QM[c].px])), mark: true, src: '盤中' });
-        const f = n => fmt(n);
-        (prot && prot.trigger ? prot.plans || [] : []).forEach((pl, k) => { const q = QM[pl.code];
-          S2(pl.code, 'protect', 'alert', `停利提醒${prot.plans.length > 1 ? `（第 ${k + 1} 優先）` : ''}：${pl.name}（${pl.code}）帳面獲利到 +${Number(pl.gain_pct).toFixed(1)}%，跨過 +${pl.level_pct}% 停利門檻，適合先把一部分獲利放進口袋。建議賣 ${pl.shares} 股（你有 ${pl.hold_shares} 股，約 ${Math.round(pl.sell_pct)}%），掛 ${pl.limit_px} 元，今天收盤前或下一個交易日賣。扣掉手續費和稅，預計領回 ${f(pl.cash_back)}，其中本金 ${f(pl.principal_back)}、真正賺到 ${f(pl.realized)}。這筆錢直接領出來用，不再買其他股票；剩下 ${pl.remaining} 股繼續放，定期定額照扣。沒成交的話最晚 ${String(pl.review_by).replace(/-/g, '/')} 重新評估。不賣的話，如果跌回 +${pl.prev_level_pct}%，這 ${pl.shares} 股的獲利會少約 ${f(pl.risk_back_to_prev)}（不賣也不一定會跌）。價格是盤中 ${when(q)}，以實際成交為準。`); });
+        const f = n => fmt(n), D8 = s => String(s).replace(/-/g, '/');
+        const nt = ((prot && prot.new_tp) || []).map(t => t.plan).sort((a, b) => b.realized - a.realized);
+        nt.forEach((pl, k) => { const q = QM[pl.code];
+          S2(pl.code, 'protect', 'alert', `停利提醒${nt.length > 1 ? `（第 ${k + 1} 優先）` : ''}：${pl.name}（${pl.code}）帳面賺 ${f(pl.upl)}（+${Number(pl.gain_pct).toFixed(1)}%），跨過 +${pl.level_pct}% 停利門檻${pl.reissue ? '（上次沒成交，用最新價格重新提醒）' : ''}，適合先把一部分獲利領出來。建議賣 ${pl.shares} 股（你有 ${pl.hold_shares} 股的 ${Math.round(pl.sell_pct)}%），參考掛 ${pl.limit_px} 元，今天收盤前或下一個交易日賣，不保證成交。賣出總金額約 ${f(pl.amount)}，扣手續費 ${f(pl.fee)}、交易稅 ${f(pl.tax)} 後，預計領回 ${f(pl.cash_back)}：其中本金 ${f(pl.principal_back)}、真正賺到 ${f(pl.realized)}。這筆錢直接領出來用，不再買其他股票；剩下 ${pl.remaining} 股繼續放，定期定額照扣。沒成交的話 ${D8(pl.review_by)} 會用最新價格重新評估一次。價格是盤中 ${when(q)}。`); });
+        const ar = prot && prot.amt_review;
+        if (ar) { const t = ar.top || {}, tp = ar.top_plan || {};
+          S2(null, 'protect_amt', 'warn', `獲利檢視：你的整體帳面獲利第一次到 ${f(ar.level_amt)}（現在約 ${f(ar.profit)}）。賺最多的是 ${t.name || ''}（${t.code || ''}），帳面賺 ${f(t.upl || 0)}（+${Number(t.pct || 0).toFixed(1)}%），占全部持股 ${t.weight}%。這是評估提醒，不是賣出指令：還沒到單檔 +25% 門檻就不需要賣；如果想提前落袋，可參考賣 ${tp.shares} 股、預計領回 ${f(tp.cash_back || 0)}（其中真正賺到 ${f(tp.realized || 0)}）。`); }
         const rv = prot && prot.review;
-        if (rv && rv.new) S2(null, 'protect_review', 'warn', `獲利縮水提醒：你的整體獲利最多曾到 ${f(rv.peak)}（${String(rv.peak_d).replace(/-/g, '/')}），現在約 ${f(rv.now)}，少了 ${f(rv.giveback)}（${rv.giveback_pct}%）。這不是賣出指令：請到網站看「獲利保護」，確認每一檔的狀況；只有單檔到停利門檻才會建議賣。`);
+        if (rv && rv.new) { const worst = (rv.contrib || []).filter(x => x.change < 0).slice(0, 2).map(x => `${x.name}少 ${f(x.change)}`).join('、');
+          S2(null, 'protect_review', 'warn', `獲利回吐提醒：整體獲利最多曾到 ${f(rv.peak)}（${D8(rv.peak_d)}），現在約 ${f(rv.now)}，少賺了 ${f(rv.giveback)}（${rv.giveback_pct}%）${worst ? `，主要是${worst}` : ''}。這不是賣出指令：下跌本身不是賣的理由，單檔到停利門檻才會建議賣。下一步：到網站看「獲利保護」每一檔的狀況。`); }
       } catch (e) { protNote = '停利檢查失敗：' + String(e.message || e).slice(0, 80); }
     }
     const mat = await material([...held, ...(W.holdings || []).map(h => h.code)]);
     for (const m of mat) S2(m.code, 'news', 'warn', `${m.code} 今天發布重大訊息：「${m.title.slice(0, 60)}」。今晚 AI 會判斷對原本的投資理由有沒有影響。`);
     if (sig.length) await sbw('signals', sig);
     const p = sig.length ? await pushPending() : null;
-    await sbw('run', { job: 'watch', ok: !qerr && !/失敗/.test(protNote), data_date: today, note: `盤中檢查 ${codes.length} 檔${qerr ? `；行情抓取失敗（${qerr}）` : `，取得 ${Q.length} 檔行情`}${prot ? `；停利檢查完成（整體 ${Number(prot.pct).toFixed(1)}%${prot.trigger ? `，${prot.plans.length} 檔到門檻` : '，沒有到門檻'}）` : protNote ? '；' + protNote : ''}${sig.length ? `；訊號 ${sig.length} 則${p ? '，已推播' : ''}` : ''}` });
-    res.status(200).json({ ok: !qerr, codes: codes.length, quotes: Q.length, signals: sig.length, push: p, qerr, protect: prot ? { pct: prot.pct, trigger: prot.trigger, n: (prot.plans || []).length } : protNote || null });
+    await sbw('run', { job: 'watch', ok: !qerr && !/失敗/.test(protNote), data_date: today, note: `盤中檢查 ${codes.length} 檔${qerr ? `；行情抓取失敗（${qerr}）` : `，取得 ${Q.length} 檔行情`}${prot ? `；停利檢查完成（整體 ${Number(prot.pct).toFixed(1)}%${(prot.new_tp || []).length ? `，${prot.new_tp.length} 檔到停利門檻` : '，沒有新的停利提醒'}）` : protNote ? '；' + protNote : ''}${sig.length ? `；訊號 ${sig.length} 則${p ? '，已推播' : ''}` : ''}` });
+    res.status(200).json({ ok: !qerr, codes: codes.length, quotes: Q.length, signals: sig.length, push: p, qerr, protect: prot ? { pct: prot.pct, new_tp: (prot.new_tp || []).length, amt: !!prot.amt_review, review: !!(prot.review && prot.review.new) } : protNote || null });
   } catch (e) {
     try { await sbw('run', { job: 'watch', ok: false, data_date: null, note: '盤中檢查失敗：' + String(e.message || e).slice(0, 150) }); } catch {}
     res.status(500).json({ error: String(e.message || e) });
