@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121510">
+<meta name="build" content="2026121511">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -599,7 +599,7 @@ const todo=(t,b)=>`<div class="calm" style="padding:0">${ic('clock','wn')}<div><
 
 // ---------- 首頁 ----------
 // ---------- 獲利保護（溫和落袋）：數字全部由資料庫 sb_protect 計算，這裡只負責白話呈現 ----------
-const PST={'分批減碼':'s-redo','觀察停利':'s-watch','續抱':'s-none'};
+const PST={'分批減碼':'s-redo','觀察停利':'s-watch','續抱':'s-none','等待重新確認':'s-price'};
 const pTag=t=>`<span class="tag ${PST[t]||'s-none'}">${t==='分批減碼'?'先賣一部分':t==='觀察停利'?'接近停利':t==='續抱'?'繼續持有':esc(t)}</span>`;
 // 停利建議：發出提醒≠已完成；狀態依建議發出後記錄的賣出交易判斷（待執行／部分成交／已成交／未成交／略過／已失效）
 const TPC={'待執行':'s-redo','未成交':'s-price','部分成交':'s-watch','已成交':'s-go','略過':'s-none','已失效':'s-void'};
@@ -672,7 +672,7 @@ function tpBox(t,k,n){const pl=t.plan,part=t.state==='部分成交',rem=part?N(t
   const why=pl.kind==='next'?`股價比上一次停利價（換算除權息、分割後約 ${f2(pl.anchor_px)} 元）又漲了 25% 以上，而且現在還是賺錢`:`帳面獲利第一次到 +25%（平均成本 ${f2(pl.avg_cost)} 元，現在 ${f2(pl.ref_px)} 元）`;
   return `<div class="bs ${cls}"${k?' style="margin-top:10px"':''}><span class="tag ${cls}">${tag}</span>${t.ok===false?`<p class="sm"><b>重新確認前，不要照這份舊建議掛單。</b>${esc(t.why)}。下面的股數、價格、金額是舊建議，只能當參考；新行情確認後仍符合停利條件，這裡才會恢復成正式操作指示。</p>`:''}
     <p class="tpm"><b>${esc(pl.name)}</b> <span class="mute">${esc(pl.code)}</span></p>
-    <dl class="kv n tpk">${part?`<dt>原計畫</dt><dd>${N(pl.shares).toLocaleString()} 股</dd><dt>已成交</dt><dd>${N(t.filled).toLocaleString()} 股</dd><dt>尚未成交</dt><dd><b>${rem.toLocaleString()} 股</b><span class="xs mute">（${t.ok?'這次只賣這些':'剩下沒賣的'}${odd?'・零股':''}）</span></dd>`:`<dt>${t.ok?'賣出':'原計畫（參考）'}</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b><span class="xs mute">（${N(pl.hold_shares).toLocaleString()} 股的 ${Math.round(N(pl.sell_pct))}%${odd?'・零股':''}）</span></dd>`}
+    <dl class="kv n tpk">${part?`<dt>原計畫</dt><dd>${N(pl.shares).toLocaleString()} 股</dd><dt>已成交</dt><dd>${N(t.filled).toLocaleString()} 股</dd><dt>尚未成交</dt><dd><b>${rem.toLocaleString()} 股</b><span class="xs mute">（${t.ok?'這次只賣這些':'剩下沒賣的'}${odd?'・零股':''}）</span></dd>`:`<dt>${t.ok?'賣出':'舊計畫'}</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b><span class="xs mute">（${t.ok?'':'只供參考・'}${N(pl.hold_shares).toLocaleString()} 股的 ${Math.round(N(pl.sell_pct))}%${odd?'・零股':''}）</span></dd>`}
     <dt>${t.ok?'掛單價':'舊掛單價'}</dt><dd><b>${f2(pl.limit_px)} 元</b><span class="xs mute">（${t.ok?'券商限價單填這個價格，不保證成交':'只供參考，不要照這個掛'}）</span></dd>
     <dt>${t.ok?'預計領回':'舊預計領回'}</dt><dd><b>${money(cash)}</b><span class="xs mute">（${part?'剩下 '+rem.toLocaleString()+' 股，':''}已扣費用）</span></dd>
     ${t.ok?`<dt>什麼時候</dt><dd>現在到今天 13:30 收盤前</dd><dt>沒成交</dt><dd>不用追價。收盤後這份建議要等下一個交易日重新確認，確認前不要再掛。</dd><dt>成交後</dt><dd>按下面「券商成交後，記錄賣出」，照券商成交回報填股數和價格。</dd>`:''}</dl>
@@ -694,7 +694,7 @@ function tpBox(t,k,n){const pl=t.plan,part=t.state==='部分成交',rem=part?N(t
 function protCard(C){
   const P=protNow(C);if(!P||P.profit==null)return '';
   const R=P.rule||{},stp=N(R.a_step)||25,frc=N(R.a_frac)||10,pst=N(R.p_step)||25,gbp=N(P.giveback_pct)||0;
-  const st=P.sell.length?'分批減碼':P.status==='分批減碼'?'續抱':P.status;
+  const st=P.sell.length?'分批減碼':P.hold.length?'等待重新確認':P.status==='分批減碼'?'續抱':P.status;
   const near=(P.rows||[]).filter(r=>r.next_px!=null).sort((a,b)=>N(a.next_px)/N(a.px)-N(b.next_px)/N(b.px))[0];
   const head=`<dl class="kv n pk"><dt>目前帳面獲利</dt><dd>${amt(N(P.profit),N(P.cost))}</dd>
    <dt>最多曾經賺</dt><dd>${sgn(N(P.peak))}<span class="xs mute">（${md(P.peak_d)}）</span></dd>
