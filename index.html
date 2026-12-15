@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121509">
+<meta name="build" content="2026121510">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -437,7 +437,7 @@ function opBox(a,M,P,B,S,X){const p=a.payload||{},pl=p.plain||{},nx=B.nx;if(!nx)
   const go=S.k==='go',wait=S.k==='price',later=S.k==='none'&&W;
   const yes=go?`<b>可以考慮買${NUM[nx.i]}</b>（買不買由你決定）`:wait?`<b>先不要買</b>，等股價到 ${lim} 元以下`:later?`<b>先不要買</b>，${esc(W.label)}才到時間`:`<b>先不要買</b>`;
   const when=nx.when?`${esc(W.label)}；到時先回來確認這裡仍顯示「符合研究設定的買進條件」`
-    :go?`下一個交易日 9:00–13:30 掛限價單；股價高於 ${lim} 元時不會成交，不用追高`
+    :go?`${(()=>{const n=tw(Date.now()),m=n.getUTCHours()*60+n.getUTCMinutes();return n.getUTCDay()>0&&n.getUTCDay()<6&&m<13*60+30?'今天 13:30 收盤前，或下一個交易日 9:00–13:30':'下一個交易日 9:00–13:30'})()}，在券商掛限價單；股價高於 ${lim} 元時不會成交，不用追高`
     :`股價跌到 ${lim} 元以下、而且這裡變成「符合研究設定的買進條件」時${px!=null&&nx.px?`（最新收盤 ${pxf(a.code,px)}，還要再跌 ${((px/nx.px-1)*100).toFixed(1)}%）`:''}`;
   const dont=[`這裡顯示「暫時不要下單」「原建議已失效」或「重新研究中」`,RC.px?`收盤跌破 ${pxf(a.code,RC.px)} 元（重新評估線）`:'',isSwing(a)&&p.stop?`跌破停損價 ${pxf(a.code,p.stop.px)} 元`:'',first(p.invalidation||'')].filter(Boolean);
   const head=nx.i>0?`${NUM[nx.i]}（前面 ${B.k} 批已完成）`:P.rows.length>1?`${NUM[0]}（共 ${P.rows.length} 批，這次只買這批）`:'一次買進';
@@ -445,7 +445,7 @@ function opBox(a,M,P,B,S,X){const p=a.payload||{},pl=p.plain||{},nx=B.nx;if(!nx)
    <dl class="kv n opk"><dt>買哪一檔</dt><dd>${esc(a.name)}（${esc(a.code)}）</dd><dt>${go?'這次買':'到價時買'}</dt><dd><b>${nx.sh.toLocaleString()} 股</b>${nx.sh<1000?'<span class="xs mute">（不到 1 張，用「零股」下單）</span>':''}</dd>
    <dt>掛單價</dt><dd><b>${lim} 元</b><span class="xs mute">（限價，這個價格以下才買）</span></dd>
    <dt>${go&&px!=null&&px<nx.px?'最多約花':'約要花'}</dt><dd><b>${m2(Math.round(nx.pay))}</b><span class="xs mute">（股票 ${m2(Math.round(nx.cost))}＋手續費約 ${m2(Math.round(nx.fee))}）</span></dd>
-   <dt>什麼時候</dt><dd>${when}</dd></dl>
+   <dt>什麼時候</dt><dd>${when}</dd>${go?`<dt>沒成交</dt><dd>不用追價。下一個交易日先回來看，這裡仍顯示「符合研究設定的買進條件」才再掛。</dd><dt>成交後</dt><dd>按下面「券商成交後，記錄${NUM[nx.i]}」，照券商成交回報填股數和價格。</dd>`:''}</dl>
    <details class="chg"><summary class="more">什麼情況不要買、要放多久、什麼時候賣 ${ic('chev','c')}</summary><dl class="kv n stk">
    <dt>不要買的情況</dt><dd>${dont.map(x=>gl(x)).join('；')}。</dd>
    <dt>預計持有</dt><dd>${esc(X.hold)}</dd>
@@ -612,58 +612,77 @@ function protNow(C){const P=D.protect;if(!P)return null;
 // 建立日期是今天不代表仍有效；資料庫每次用有效行情檢查都會寫入 chk_at／chk_px／chk_ok，行情抓取失敗或過期時不會更新，這裡就會判定為暫時不要下單。
 function tpValid(t){const pl=t.plan||{},n=tw(Date.now()),m=n.getUTCHours()*60+n.getUTCMinutes(),wd=n.getUTCDay()>0&&n.getUTCDay()<6;
   if(!['待執行','部分成交'].includes(t.state)||String(pl.review_by)<today)return [false,`這份建議已在 ${md(pl.review_by)} 到期，系統會用最新價格重新評估`];
-  if(!pl.chk_at||tw(pl.chk_at).toISOString().slice(0,10)!==today)return [false,wd?'今天的行情還沒重新確認這份建議（每個交易日 9:05 起每 20 分鐘確認一次）':'今天不是交易日'];
+  if(!wd)return [false,'今天不是交易日，下一個交易日 9:05 後網站會用新行情重新確認'];
+  if(m>=13*60+30)return [false,'今天 13:30 已收盤，下一個交易日 9:05 後網站會用新行情重新確認'];
+  if(!pl.chk_at||tw(pl.chk_at).toISOString().slice(0,10)!==today)return [false,'今天的新行情還沒重新確認這份建議（交易日 9:05 起每 20 分鐘確認一次）'];
   if(pl.chk_ok===false)return [false,`最近一次確認（${dt(pl.chk_at).slice(11)}）股價 ${Number(pl.chk_px).toFixed(2)} 元，已跌回停利價 ${Number(pl.trig_px).toFixed(2)} 元以下`];
   if(wd&&m>=9*60&&m<13*60+30&&Date.now()-new Date(pl.chk_at)>35*6e4)return [false,`最近一次確認是 ${dt(pl.chk_at).slice(11)}，已超過 30 分鐘，盤中行情可能已經變動`];
   return [true,''];}
 // 今天要做什麼：依用途分三行（原有持股／定期定額／新股票研究），各自結論，避免「繼續持有」和「可以買」看起來互相矛盾
+// 今天要做什麼：總結和三行用同一組狀態產生，不會上下矛盾；每一檔各講各的狀態，不把某一檔的等待套到別檔
+function todoState(C,sells,urgentB,planB){
+  const P=protNow(C);const pls=P?P.sell:[],old=P?P.hold:[],bad=!!(C.stale||(!C.scanOK&&!C.aiFresh));
+  const tpCodes=new Set(((P&&P.tps)||[]).map(t=>t.code));
+  const ai=sells.filter(a=>!(a.cat==='trim'&&(P||tpCodes.has(a.code))));   // AI 停利（trim）一律以停利卡的有效性為準，不另算成賣出建議，避免舊停利建議被當成可執行
+  const buy=bad?[]:urgentB;
+  const nWait=(planB||[]).filter(a=>advState(a).k==='price').length,nRedo=(planB||[]).filter(a=>['redo','void'].includes(advState(a).k)).length;
+  const S=pls.length>0,A=ai.length>0,W=old.length>0,B=buy.length>0;
+  const jobs=[S&&'停利賣出',A&&'確認賣出建議',B&&'考慮買新股票'].filter(Boolean);
+  let head;
+  if(jobs.length>1)head=`今天有 ${jobs.length} 件事：${jobs.join('、')}`;
+  else if(S)head='今天有停利要處理';
+  else if(A)head='今天有賣出建議要確認';
+  else if(B)head=W?'停利等待重新確認；有新股票可以考慮':'原有持股不用動；有新股票可以考慮';
+  else if(W)head='停利等待重新確認，先不要掛單';
+  else if(bad)head='行情還沒更新，今天先不要下單';
+  else head='今天不需要交易';
+  return {P,pls,old,ai,buy,bad,nWait,nRedo,S,A,W,B,head}}
 function todoCard(C,sells,urgentB,planB){
-  const P=protNow(C);const pls=P?P.sell:[],old=P?P.hold:[],bad=C.stale||(!C.scanOK&&!C.aiFresh);
-  const n=tw(Date.now()),wd=n.getUTCDay()>0&&n.getUTCDay()<6,beforeClose=wd&&n.getUTCHours()*60+n.getUTCMinutes()<13*60+20;
-  const sayP=t=>{const part=t.state==='部分成交';return `${esc(t.plan.name)}賣 ${(part?N(t.rem):N(t.plan.shares)).toLocaleString()} 股${part?'（剩下沒賣的）':''}，掛 ${Number(t.plan.limit_px).toFixed(2)} 元，約領回 ${money(part?N(t.rem_cash):N(t.plan.cash_back))}`};
+  const T=todoState(C,sells,urgentB,planB),{P,pls,old,ai,buy,bad}=T;
+  const sayP=t=>{const part=t.state==='部分成交';return `<b>${esc(t.plan.name)}：建議賣出</b>${(part?N(t.rem):N(t.plan.shares)).toLocaleString()} 股${part?'（剩下沒賣的）':''}，券商限價單填 ${Number(t.plan.limit_px).toFixed(2)} 元，約領回 ${money(part?N(t.rem_cash):N(t.plan.cash_back))}，今天 13:30 收盤前掛單`};
+  const sayW=t=>`<b>${esc(t.plan.name)}：等待重新確認</b>（${esc(t.why)}）。確認前不要照舊建議掛單，舊的股數、價格、金額只是參考`;
   const near=P&&(P.rows||[]).filter(r=>r.next_px!=null&&N(r.px)>0).sort((a,b)=>N(a.next_px)/N(a.px)-N(b.next_px)/N(b.px))[0];
-  const nearTxt=near?`最接近停利：${esc(near.name)}，股價到 ${Number(near.next_px).toFixed(2)} 元（還要漲 ${Math.max(0,(N(near.next_px)/N(near.px)-1)*100).toFixed(1)}%）才會建議賣一小部分。`:'';
-  // 1. 原有持股
-  let h,hw,hk;
-  if(pls.length){h='賣出一小部分（停利）';hk='s-redo';hw=`${pls.map(sayP).join('；')}。${pls.some(t=>String(t.d)===today)&&beforeClose?'今天 13:30 收盤前':'下一個交易日'}掛單，做法在下面「獲利保護」。`}
-  else if(old.length){h='暫時不要下單';hk='s-price';hw=`${old.map(t=>`${esc(t.plan.name)}：${esc(t.why)}`).join('；')}。重新確認前不要照舊價格賣。`}
-  else if(bad){h='暫時不要下單';hk='s-price';hw='今天的行情還沒更新完成，資料不完整時不給買賣建議。'}
-  else if(sells.length){h='有賣出建議';hk='s-redo';hw=`${sells.map(a=>esc(a.name)).join('、')}，內容在下面「需要確認的研究事項」。`}
-  else{h='繼續持有';hk='s-none';hw=`今天沒有停利或賣出建議，也不用另外加碼。${nearTxt}`}
+  const nearTxt=near?`下一個停利：${esc(near.name)}股價到 ${Number(near.next_px).toFixed(2)} 元（還要漲 ${Math.max(0,(N(near.next_px)/N(near.px)-1)*100).toFixed(1)}%）。`:'';
+  // 1. 原有持股：每一檔各自的狀態
+  const L=[...pls.map(sayP),...ai.map(a=>`<b>${esc(a.name)}：有賣出建議</b>，內容在下面「需要確認的研究事項」`),...old.map(sayW)];
+  let h,hk,hw;
+  if(T.S){h='停利賣出';hk='s-redo'}else if(T.A){h='有賣出建議';hk='s-redo'}else if(T.W){h='等待重新確認';hk='s-price'}else if(bad){h='暫時不要下單';hk='s-price'}else{h='繼續持有';hk='s-none'}
+  if(L.length)hw=L.join('；')+'。'+(T.S?'做法在下面「獲利保護」。':'');
+  else if(bad)hw='今天的行情還沒更新完成，資料不完整時不給買賣建議。';
+  else hw=`今天沒有停利或賣出建議，也不用另外加碼。${nearTxt}`;
   // 2. 定期定額：只提醒，不自動記錄
   const day=Math.max(...(D.holdings||[]).map(x=>N(x.dca_day)||0),0)||30,dd=+today.slice(8,10),mo=money(C.mo);
   const dcaW=dd>=day-1||dd<=3?`每月 ${day} 日扣款 ${mo}，不用另外下單。券商「成交」後（通常是扣款日的下一個交易日看得到），再到「持股 → 定期定額入帳」照成交回報登記；只是預定扣款、還沒成交，不要先登記。`:`照原本設定，每月 ${day} 日扣款 ${mo}，不用另外下單。成交後再到「持股 → 定期定額入帳」登記。`;
   // 3. 新股票研究：不是你的持股，是研究機會
-  const nWait=(planB||[]).filter(a=>advState(a).k==='price').length,nRedo=(planB||[]).filter(a=>['redo','void'].includes(advState(a).k)).length;
   let r,rw,rk,link='';
   if(bad){r='先不要買';rk='s-price';rw='行情或分析還沒更新完成，研究方案先不要用。'}
-  else if(urgentB.length){r='有符合買進條件的研究';rk='s-go';rw=`${urgentB.map(a=>esc(a.name)).join('、')} 價格符合研究時設定的條件。這是新增投資的選項，不影響原有持股；買不買、買多少由你決定。`;link='<a class="lk" href="#opp" data-goseg="ai">看本次要買幾股、掛多少 '+ic('chev')+'</a>'}
-  else if(nWait){r='等待價格';rk='s-price';rw=`${nWait} 檔研究方案還沒到設定的價格，現在不用買。`}
-  else{r='沒有新的買進機會';rk='s-none';rw=nRedo?`${nRedo} 檔方案在重新評估中，期間不要照舊方案買。`:'今天沒有符合條件的新股票。'}
-  const head=pls.length?'今天有停利要處理':urgentB.length&&!bad?'原有持股照常；有新股票可以考慮':bad||old.length?'今天先不要下單':'今天不需要交易';
+  else if(buy.length){r='符合買進條件';rk='s-go';rw=`${buy.map(a=>esc(a.name)).join('、')} 價格符合研究時設定的條件。這是新增投資的選項，和原有持股分開；買不買、買多少由你決定。`;link='<a class="lk" href="#opp" data-goseg="ai">看本次要買幾股、掛多少 '+ic('chev')+'</a>'}
+  else if(T.nWait){r='等待價格';rk='s-price';rw=`${T.nWait} 檔研究方案還沒到設定的價格，現在不用買。`}
+  else{r='沒有新的買進機會';rk='s-none';rw=T.nRedo?`${T.nRedo} 檔方案在重新評估中，期間不要照舊方案買。`:'今天沒有符合條件的新股票。'}
   const at=pls.length?(pls[0].plan.chk_at||pls[0].created):null;
   const row=(t,v,k,w,x)=>`<div class="tdr"><div class="rt"><span class="xs mute">${t}</span><span class="tag ${k}">${v}</span></div><p class="sm" style="margin:4px 0 0">${w}</p>${x||''}</div>`;
-  return `<div class="card todo"><p class="xs mute" style="margin:0">今天要做什麼${at?`・依 ${dt(at)} 價格`:C.fresh?`・依 ${md(C.fresh)} 收盤`:''}</p><b class="tv">${head}</b>
-   ${row('原有持股',h,hk,hw)}${row('定期定額',bad?'照常扣款':'照常扣款，不用操作','s-none',dcaW)}${row('新股票研究',r,rk,rw,link)}</div>`;
+  return `<div class="card todo"><p class="xs mute" style="margin:0">今天要做什麼${at?`・依 ${dt(at)} 價格`:C.fresh?`・依 ${md(C.fresh)} 收盤`:''}</p><b class="tv">${T.head}</b>
+   ${row('原有持股',h,hk,hw)}${row('定期定額','照常扣款，不用操作','s-none',dcaW)}${row('新股票研究',r,rk,rw,link)}
+   <p class="xs mute" style="margin:10px 0 0">網站不會替你下單；所有買賣都要你自己在券商 App 下單，成交後再回來記錄。</p></div>`;
 }
 // 停利操作卡：12 項都由資料庫依最新有效價格算好，這裡只負責白話呈現，不讓使用者自己換算
 function tpBox(t,k,n){const pl=t.plan,part=t.state==='部分成交',rem=part?N(t.rem):N(pl.shares),cash=part?N(t.rem_cash):N(pl.cash_back),now=tw(Date.now()),open=String(t.d)===today&&now.getUTCDay()>0&&now.getUTCDay()<6&&now.getUTCHours()*60+now.getUTCMinutes()<13*60+20;
   const f2=v=>Number(v).toFixed(2),odd=N(pl.shares)<1000,cls=t.ok===false?'s-price':TPC[t.state]||'s-redo';
-  const tag=t.ok===false?'暫時不要下單':part?'部分成交・賣剩下的':n>1?`第 ${k+1} 優先`:'建議賣出一小部分';
+  const tag=t.ok===false?'等待重新確認':part?'部分成交・賣剩下的':n>1?`第 ${k+1} 優先`:'建議賣出一小部分';
   const why=pl.kind==='next'?`股價比上一次停利價（換算除權息、分割後約 ${f2(pl.anchor_px)} 元）又漲了 25% 以上，而且現在還是賺錢`:`帳面獲利第一次到 +25%（平均成本 ${f2(pl.avg_cost)} 元，現在 ${f2(pl.ref_px)} 元）`;
-  return `<div class="bs ${cls}"${k?' style="margin-top:10px"':''}><span class="tag ${cls}">${tag}</span>${t.ok===false?`<p class="sm"><b>先不要照這個價格掛單。</b>${esc(t.why)}。確認後這裡會恢復成可以照做的建議。</p>`:''}
+  return `<div class="bs ${cls}"${k?' style="margin-top:10px"':''}><span class="tag ${cls}">${tag}</span>${t.ok===false?`<p class="sm"><b>重新確認前，不要照這份舊建議掛單。</b>${esc(t.why)}。下面的股數、價格、金額是舊建議，只能當參考；新行情確認後仍符合停利條件，這裡才會恢復成正式操作指示。</p>`:''}
     <p class="tpm"><b>${esc(pl.name)}</b> <span class="mute">${esc(pl.code)}</span></p>
-    <dl class="kv n tpk">${part?`<dt>原計畫</dt><dd>${N(pl.shares).toLocaleString()} 股</dd><dt>已成交</dt><dd>${N(t.filled).toLocaleString()} 股</dd><dt>尚未成交</dt><dd><b>${rem.toLocaleString()} 股</b><span class="xs mute">（${t.ok?'這次只賣這些':'剩下沒賣的'}${odd?'・零股':''}）</span></dd>`:`<dt>${t.ok?'賣出':'原計畫'}</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b><span class="xs mute">（${N(pl.hold_shares).toLocaleString()} 股的 ${Math.round(N(pl.sell_pct))}%${odd?'・零股':''}）</span></dd>`}
-    <dt>掛單價</dt><dd><b>${f2(pl.limit_px)} 元</b><span class="xs mute">（限價，不保證成交）</span></dd>
-    <dt>預計領回</dt><dd><b>${money(cash)}</b><span class="xs mute">（${part?'剩下 '+rem.toLocaleString()+' 股，':''}已扣費用）</span></dd>
-    ${t.ok?`<dt>什麼時候</dt><dd>${open?'今天 13:30 收盤前':'下一個交易日 9:00～13:30'}</dd>`:''}</dl>
+    <dl class="kv n tpk">${part?`<dt>原計畫</dt><dd>${N(pl.shares).toLocaleString()} 股</dd><dt>已成交</dt><dd>${N(t.filled).toLocaleString()} 股</dd><dt>尚未成交</dt><dd><b>${rem.toLocaleString()} 股</b><span class="xs mute">（${t.ok?'這次只賣這些':'剩下沒賣的'}${odd?'・零股':''}）</span></dd>`:`<dt>${t.ok?'賣出':'原計畫（參考）'}</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b><span class="xs mute">（${N(pl.hold_shares).toLocaleString()} 股的 ${Math.round(N(pl.sell_pct))}%${odd?'・零股':''}）</span></dd>`}
+    <dt>${t.ok?'掛單價':'舊掛單價'}</dt><dd><b>${f2(pl.limit_px)} 元</b><span class="xs mute">（${t.ok?'券商限價單填這個價格，不保證成交':'只供參考，不要照這個掛'}）</span></dd>
+    <dt>${t.ok?'預計領回':'舊預計領回'}</dt><dd><b>${money(cash)}</b><span class="xs mute">（${part?'剩下 '+rem.toLocaleString()+' 股，':''}已扣費用）</span></dd>
+    ${t.ok?`<dt>什麼時候</dt><dd>現在到今天 13:30 收盤前</dd><dt>沒成交</dt><dd>不用追價。收盤後這份建議要等下一個交易日重新確認，確認前不要再掛。</dd><dt>成交後</dt><dd>按下面「券商成交後，記錄賣出」，照券商成交回報填股數和價格。</dd>`:''}</dl>
     <details class="chg"><summary>為什麼賣、怎麼算、沒成交怎麼辦 ${ic('chev')}</summary><dl class="kv n">
     <dt>1. 賣哪一檔</dt><dd>${esc(pl.name)} ${esc(pl.code)}</dd>
     <dt>2. 為什麼賣</dt><dd>${why}${pl.reissue?'（上次沒成交，這是用最新價格重新提醒的一次）':''}。先把一小部分獲利換成現金，不是預測會跌。</dd>
     <dt>3. 現在持有</dt><dd>${N(pl.hold_shares).toLocaleString()} 股</dd>
     <dt>4. 這次賣</dt><dd>${part?`原計畫 ${N(pl.shares).toLocaleString()} 股，已成交 ${N(t.filled).toLocaleString()} 股，剩 ${rem.toLocaleString()} 股`:`${N(pl.shares).toLocaleString()} 股`}${odd?'（不到 1 張，用「零股」下單）':''}</dd>
     <dt>5. 掛單價</dt><dd>${f2(pl.limit_px)} 元（限價）</dd>
-    <dt>6. 何時賣</dt><dd>${open?'今天 13:30 收盤前':'下一個交易日'}</dd>
+    <dt>6. 何時賣</dt><dd>${t.ok?'現在到今天 13:30 收盤前':'等新行情重新確認後，網站顯示「建議賣出」才賣'}</dd>
     <dt>7. 賣出總額</dt><dd>${money(part?N(t.rem_amount):N(pl.amount))}${part?'（剩下的股數）':''}</dd>
     <dt>8. 實際領回</dt><dd>${money(cash)}（扣手續費 ${money(part?N(t.rem_fee):N(pl.fee))}、證交稅 ${money(part?N(t.rem_tax):N(pl.tax))}）</dd>
     <dt>9. 其中</dt><dd>本金 ${money(part?N(t.rem_principal):N(pl.principal_back))}・真正賺到 ${sgn(part?N(t.rem_realized):N(pl.realized))}</dd>
