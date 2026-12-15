@@ -67,7 +67,8 @@ export default async function handler(req, res) {
     const pos = (W.positions || []).filter(p => p.open && p.plan);
     const adv = (W.advice || []).filter(a => ['buy', 'add'].includes(a.cat));
     const mkt = Object.fromEntries((W.holdings || []).map(h => [h.code, h.market === 'otc' ? 'otc' : 'tse']));
-    const codes = [...new Set([...pos.map(p => p.code), ...adv.map(a => a.code)])];
+    const hold = (W.holdings || []).filter(h => N(h.shares) > 0).map(h => h.code);
+    const codes = [...new Set([...pos.map(p => p.code), ...adv.map(a => a.code), ...hold])];
     if (!codes.length) return res.status(200).json({ ok: true, codes: 0 });
     const { Q, err: qerr } = await quotes(codes, mkt);
     if (Q.length) await sbd('quotes', Q);
@@ -93,12 +94,23 @@ export default async function handler(req, res) {
       if (stop && q.px <= stop) S2(a.code, 'below_range', 'alert', `${a.name} 盤中 ${q.px}（${when(q)}）已跌到停損價 ${stop} 以下，還沒買的話先不要買：這個短中期建議失效，今晚 AI 會重新研究。`);
       else if (lo && hi && q.px >= lo && q.px <= hi) S2(a.code, 'entry_zone', 'warn', `${a.name} 盤中 ${q.px}（${when(q)}）進入研究時設定的價格區間 ${lo}～${hi}。價格到了不等於可以買：請先在網站確認這檔狀態是「符合研究設定的買進條件」（研究仍有效、資料最新）。買不買由你決定；買了請在網站記錄。`);
     }
+    // 獲利保護（溫和落袋）：用盤中價算整體帳面獲利，跨過新的 15% 門檻就立刻提醒（同一個門檻只提醒一次）
+    let prot = null;
+    if (hold.length && hold.every(c => QM[c])) {
+      try {
+        prot = await sbd('protect', { px: Object.fromEntries(hold.map(c => [c, QM[c].px])), mark: true, src: '盤中' });
+        if (prot && prot.trigger && prot.plan) {
+          const pl = prot.plan, q = QM[pl.code]; const f = n => fmt(n);
+          S2(pl.code, 'protect', 'alert', `停利提醒：你的整體帳面獲利到了 ${f(prot.profit)}（+${Number(prot.pct).toFixed(2)}%），跨過 +${prot.level * prot.step}% 的門檻。建議先賣 ${pl.name} ${pl.shares} 股（你有 ${pl.hold_shares} 股，約 1/10），掛 ${pl.limit_px} 元，今天收盤前或下一個交易日賣。可以拿回約 ${f(pl.cash_back)}（其中本金 ${f(pl.principal_back)}），扣掉手續費和稅，實際賺約 ${f(pl.realized)}；剩下 ${pl.remaining} 股繼續放。拿回的錢建議先買短期公債 ETF 00865B 約 ${pl.park_shares} 股。不賣的話，${pl.prev_level_pct > 0 ? `整體獲利跌回 +${pl.prev_level_pct}% 時` : '獲利如果全部吐回'}會少約 ${f(pl.risk_back_to_prev)}（不賣也不一定會跌）。價格是盤中 ${when(q)}，以實際成交為準；最晚 ${String(pl.review_by).replace(/-/g, '/')} 重新評估。`);
+        }
+      } catch (e) { console.error('protect', e); }
+    }
     const mat = await material([...held, ...(W.holdings || []).map(h => h.code)]);
     for (const m of mat) S2(m.code, 'news', 'warn', `${m.code} 今天發布重大訊息：「${m.title.slice(0, 60)}」。今晚 AI 會判斷對原本的投資理由有沒有影響。`);
     if (sig.length) await sbw('signals', sig);
     const p = sig.length ? await pushPending() : null;
     if (qerr || sig.length) await sbw('run', { job: 'watch', ok: !qerr, data_date: null, note: `盤中檢查 ${codes.length} 檔${qerr ? `；行情抓取失敗（${qerr}）` : `，取得 ${Q.length} 檔行情`}${sig.length ? `；訊號 ${sig.length} 則` : ''}` });
-    res.status(200).json({ ok: !qerr, codes: codes.length, quotes: Q.length, signals: sig.length, push: p, qerr });
+    res.status(200).json({ ok: !qerr, codes: codes.length, quotes: Q.length, signals: sig.length, push: p, qerr, protect: prot && { pct: prot.pct, level: prot.level, trigger: prot.trigger } });
   } catch (e) {
     try { await sbw('run', { job: 'watch', ok: false, data_date: null, note: '盤中檢查失敗：' + String(e.message || e).slice(0, 150) }); } catch {}
     res.status(500).json({ error: String(e.message || e) });

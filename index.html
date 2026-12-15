@@ -131,6 +131,7 @@ label.f input,label.f select{display:block;width:100%;margin-top:4px}
 input,select{font:16px "Noto Sans TC",sans-serif;border:1px solid var(--line);border-radius:var(--rs);padding:0 12px;background:var(--card);color:var(--ink);min-height:44px;width:100%;-webkit-appearance:none;appearance:none}
 input[type=date]{display:block}select{padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868890' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.learn summary svg{width:16px;height:16px;flex:none;margin-left:auto}.todo .tv{display:block;font-size:22px;font-weight:700;margin-top:4px;color:var(--navy)}.kv.pk dd{font-weight:600}
 .msg{font-size:13px;margin-top:8px;min-height:1em}
 .ferr{display:block;font-size:13px;color:var(--up);margin-top:4px;line-height:1.4}[aria-invalid=true]{border-color:var(--up)}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:50}
@@ -572,6 +573,53 @@ const accum=t=>`<div class="calm" style="padding:0">${ic('clock','mute')}<div><b
 const todo=(t,b)=>`<div class="calm" style="padding:0">${ic('clock','wn')}<div><b class="sm">${t}</b><p class="sm mute">${b}</p></div></div>`;
 
 // ---------- 首頁 ----------
+// ---------- 獲利保護（溫和落袋）：數字全部由資料庫 sb_protect 計算，這裡只負責白話呈現 ----------
+const PST={'分批減碼':'s-redo','觀察停利':'s-watch','續抱':'s-none'};
+const pTag=t=>`<span class="tag ${PST[t]||'s-none'}">${t==='分批減碼'?'先賣一部分':t==='觀察停利'?'接近停利':t==='續抱'?'繼續持有':esc(t)}</span>`;
+// 盤中已提醒：用當時（盤中價）的方案；收盤價算的方案在行情不是最新時不顯示
+function protNow(C){const P=D.protect;if(!P)return null;const ta=P.today_alert;
+  if(ta&&ta.plan){const pl=ta.plan,pr=N(pl.at_profit);const pk=Math.max(N(P.peak)||0,pr??0);
+    return {...P,trigger:true,status:'分批減碼',plan:pl,level:N(ta.lvl),live:true,date:String(ta.at).slice(0,10),alertAt:ta.at,
+      ...(pr!=null?{profit:pr,cost:N(pl.at_cost)??P.cost,peak:pk,peak_d:pr>=pk?String(ta.at).slice(0,10):P.peak_d,giveback:Math.max(pk-pr,0),giveback_pct:pk>0?Math.round(Math.max(pk-pr,0)/pk*100):0}:{}),
+      rows:(P.rows||[]).map(r=>r.code===pl.code?{...r,status:'分批減碼'}:r)}}
+  if(P.trigger&&C.stale)return {...P,trigger:false,status:'續抱',held:true};return P}
+function todoCard(C,sells,urgentB){
+  const P=protNow(C);let v,why,link='';
+  if(P&&P.trigger&&P.plan&&P.alertAt){v='賣出一小部分（停利）';why=`盤中 ${dt(P.alertAt)} 整體獲利跨過 +${P.level*P.step}%，建議先賣 ${esc(P.plan.name)}（${esc(P.plan.code)}）${P.plan.shares} 股。詳細做法在下面「獲利保護」。`}
+  else if(C.stale||(!C.scanOK&&!C.aiFresh)){v='暫時觀望';why='今天的行情還沒更新完成，資料不完整時系統不給買賣建議。'}
+  else if(P&&P.trigger&&P.plan){v='賣出一小部分（停利）';why=`整體獲利跨過 +${P.level*P.step}%，建議先賣 ${esc(P.plan.name)}（${esc(P.plan.code)}）${P.plan.shares} 股，把一部分獲利真正拿回來。詳細做法在下面「獲利保護」。`}
+  else if(sells.length){v='賣出';why=`${sells.map(a=>esc(a.name)).join('、')} 有賣出建議，請看下面「需要確認的研究事項」。`}
+  else if(urgentB.length){v='可以考慮買進';why=`${urgentB.map(a=>esc(a.name)).join('、')} 價格符合研究時設定的條件；要不要買、買多少由你決定。`;link='<a class="lk" href="#opp" data-goseg="ai">看研究方案 '+ic('chev')+'</a>'}
+  else{v='繼續持有';why='今天不需要買或賣。每月定期定額照原本設定扣款。'}
+  return `<div class="card todo"><p class="xs mute" style="margin:0">今天要做什麼${P&&P.alertAt?`・依 ${dt(P.alertAt)} 盤中價`:C.fresh?`・依 ${md(C.fresh)} 收盤`:''}</p><b class="tv">${v}</b><p class="sm" style="margin:6px 0 0">${why}</p>${link}</div>`;
+}
+function protCard(C){
+  const P=protNow(C);if(!P||P.profit==null)return '';
+  const pl=P.plan,st=P.status,gbp=N(P.giveback_pct)||0;
+  const head=`<dl class="kv n pk"><dt>最多曾經賺</dt><dd>${sgn(N(P.peak))}<span class="xs mute">（${md(P.peak_d)}）</span></dd><dt>${P.alertAt?'盤中提醒時賺':'現在還賺'}</dt><dd>${amt(N(P.profit),N(P.cost))}</dd><dt>已經吐回</dt><dd>${N(P.giveback)>0?`${money(N(P.giveback))}<span class="xs mute">（最高時的 ${gbp}%）</span>`:'沒有，現在就是最高點'}</dd></dl>`;
+  let act='';
+  if(st==='分批減碼'&&pl){act=`<div class="bs s-redo"><span class="tag s-redo">適合先賣一部分</span><dl class="kv n" style="margin-top:8px">
+    <dt>賣哪一檔</dt><dd><b>${esc(pl.name)}</b> ${esc(pl.code)}（帳面賺最多的一檔）</dd>
+    <dt>賣幾股</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b>（你有 ${N(pl.hold_shares).toLocaleString()} 股，約 1/10）</dd>
+    <dt>什麼時候</dt><dd>今天收盤前，或下一個交易日</dd>
+    <dt>掛多少錢</dt><dd>${pl.limit_px} 元（最近價格）</dd>
+    <dt>拿回多少錢</dt><dd>${money(N(pl.cash_back))}，其中本金 ${money(N(pl.principal_back))}</dd>
+    <dt>實際賺多少</dt><dd>${amt(N(pl.realized))}<span class="xs mute">（已扣手續費 ${money(N(pl.fee))}、交易稅 ${money(N(pl.tax))}）</span></dd>
+    <dt>剩下的股票</dt><dd>${N(pl.remaining).toLocaleString()} 股繼續放，定期定額照扣</dd>
+    <dt>拿回的錢</dt><dd>建議先買短期公債 ETF ${esc(pl.park)} 約 ${N(pl.park_shares).toLocaleString()} 股（波動小，等之後有好機會再用）；想留現金也可以</dd>
+    <dt>最晚重新評估</dt><dd>${md(pl.review_by)}</dd>
+    <dt>不賣的風險</dt><dd>${N(pl.prev_level_pct)>0?`整體獲利跌回 +${pl.prev_level_pct}% 時`:'如果之後獲利全部吐回'}，帳面大約少 ${money(N(pl.risk_back_to_prev))}；不賣也不一定會跌，只是賺到的錢沒有先放進口袋</dd>
+    <dt>賣太早的風險</dt><dd>之後如果繼續漲，賣掉的 ${N(pl.shares).toLocaleString()} 股就賺不到；所以只賣 1/10，大部分繼續持有</dd></dl>
+    <p class="xs mute">${P.alertAt?`盤中 ${dt(P.alertAt)} 已提醒・`:''}金額依 ${md(P.date)}${P.live?' 盤中價':' 收盤價'} 計算，實際以成交為準。只是建議，不會自動下單。</p></div>`}
+  else{act=`<div class="bs ${st==='觀察停利'?'s-watch':'s-none'}">${pTag(st)}<p>${P.held?'行情不是最新，暫時不給賣出建議；資料更新後會重新計算。':st==='觀察停利'?`快到停利門檻了，還不用賣。`:'現在還不用賣。'}整體獲利到 <b>+${P.next_level_pct}%</b>（大約賺 ${money(N(P.next_level_profit))}）時，系統會在盤中或收盤後主動提醒你先賣一小部分。${gbp>=33&&N(P.profit)>0?'獲利雖然吐回不少，但回測顯示「跌了才賣」長期反而少賺，所以不會因為回吐就叫你賣。':''}</p></div>`}
+  const rows=(P.rows||[]).map(r=>`<div class="row"><div class="rt"><b>${esc(r.name)} <span class="mute sm">${esc(r.code)}</span></b>${pTag(r.status)}</div><div class="rm n"><span>現在 ${sgn(N(r.upl))}・${N(r.peak)>0?`最多曾賺 ${sgn(N(r.peak))}`:'記錄以來還沒賺過'}</span><span>占 ${r.weight}%</span></div></div>`).join('');
+  const log=(D.protect_log||[]).slice(0,3).map(l=>`${dt(l.at)} ${esc(l.src||'')}提醒：${esc((l.plan||{}).name||l.code||'')} 跨過 +${N(l.lvl)*15}%`).join('<br>');
+  return `<h2>獲利保護 ${pTag(st)}</h2><div class="card">${head}${act}
+   <details class="learn"><summary>每一檔的獲利與規則說明 ${ic('chev','c')}</summary><div class="list" style="margin-top:8px">${rows}</div>
+   <p>規則：整體帳面獲利每跨過一個 15% 門檻（15%、30%、45%…），就建議賣出帳面賺最多的股票型 ETF 約 1/10，錢先轉進短期公債 ETF；同一個門檻只提醒一次，獲利跌回前一個門檻以下才會重新提醒。不會叫你清空長期持股，也不改定期定額。</p>
+   <p>為什麼這樣定：用你的 5 檔 ETF、照你的扣款金額回測 2019/11～2026/12，這個做法最後總資產約少 2.8%，但最大獲利回吐少了約 32%；固定「漲多少就賣」或「跌了才賣」的規則，長期都比不賣少更多。</p>
+   <p class="xs mute">從 ${md(P.track_from)} 開始記錄獲利高點（之前沒有紀錄）。${log?'<br>最近提醒：'+log:''}</p></details></div>`;
+}
 function pHome(C){
   const {rows,M,cur,plan}=C;
   const acts=cur.filter(a=>[...BUYS,...SELLS,'pause','adjust'].includes(a.cat)).sort((x,y)=>(N(x.payload&&x.payload.priority)??99)-(N(y.payload&&y.payload.priority)??99));
@@ -614,6 +662,8 @@ function pHome(C){
    <div class="pl2 n"><span class="l2">${gl('帳面損益')}（未賣出，市值已實際變動）</span>${amt(C.upl,C.pcost)}</div>
    ${C.missing.length?`<p class="xs wn">${ic('warn')} ${C.missing.length>3?`${C.missing.length} 檔`:C.missing.map(r=>esc(r.name)).join('、')} 缺價，未計入市值（持股頁標示「缺價」）</p>`:''}
    <div class="g"><div><span>${dayLbl}</span><b class="n ${ud(C.day)}">${C.scanOK?sgn(C.day):'—'}</b></div><div><span>持股成本</span><b class="n${money(C.pcost).length>11?' sm2':''}">${money(C.pcost)}</b></div><div><span>每月扣款</span><b class="n${money(C.mo).length>11?' sm2':''}">${money(C.mo)}</b></div></div></div>
+  ${todoCard(C,sells,urgentB)}
+  ${protCard(C)}
   <h2>最新研究摘要</h2>${decision?decision+`<div class="card" style="margin-top:12px">${calm}</div>`:summary}
   <h2>需要確認的研究事項${nUrg?` <small>${nUrg} 項</small>`:''}</h2>${nUrg?`<div class="list">${urgent}</div><p class="xs mute" style="margin:8px 2px 0">這些是研究結果，不是必須執行的指令；買不買由你決定。</p>`:`<div class="list"><div class="calm">${ic('ok','dn')}<div><b>目前沒有需要你確認的事</b><p class="xs mute" style="margin:2px 0 0">出現賣出建議，或研究方案符合買進條件時才會列在這裡。</p></div></div></div>`}
   ${alerts?`<h2>持股風險與市場觀察</h2>${alerts}`:''}
