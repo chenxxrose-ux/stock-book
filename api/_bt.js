@@ -55,7 +55,7 @@ export const RULES = {
   'retrace50': { type: 'retrace', r: 0.5, gmin: 0.5 },
   'retrace30+trend': { type: 'retrace', r: 0.3, gmin: 0.5, trend: 1 },
   'vol1.0': { type: 'vol', k: 1.0 }, 'vol1.5': { type: 'vol', k: 1.5 }, 'vol2.0': { type: 'vol', k: 2.0 },
-  'tp2σ': { type: 'tp', m: 2 }, 'tp3σ': { type: 'tp', m: 3 },
+  'tp1σ': { type: 'tp', m: 1, f: 0.2 }, 'tp1.5σ': { type: 'tp', m: 1.5, f: 0.2 }, 'tp2σ': { type: 'tp', m: 2 }, 'tp3σ': { type: 'tp', m: 3 },
   'fixed20%': { type: 'fixed', g: 0.2 },
 };
 export function study(code, d, c, divs, opt = {}) {
