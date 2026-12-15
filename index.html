@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121517">
+<meta name="build" content="2026121518">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -165,7 +165,7 @@ a.row{display:block;color:inherit;text-decoration:none}
 {
 const SB='https://bhaxitqzdrcndshxgvtx.supabase.co/rest/v1/rpc/';
 const ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJoYXhpdHF6ZHJjbmRzaHhndnR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MjQzNTYsImV4cCI6MjEwNzMwMDM1Nn0.IsCAAhW3qXim5Hp8aCSlyMq5MJoyHVKLD8h0Wq7lZKI';
-const rpc=async(fn,args)=>{let r;try{r=await fetch(SB+fn,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+ANON,'content-type':'application/json'},body:JSON.stringify(args)})}catch{throw new Error('連不上資料庫，請檢查網路')}const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message||''}catch{}if(m.startsWith('CONFLICT:')){const e=new Error('資料已被另一台裝置更新');try{e.conflict=JSON.parse(m.slice(9))}catch{}throw e}throw new Error(t.includes('bad pin')?'密碼不對':/[\u4e00-\u9fff]/.test(m)?m.replace('not found','找不到這筆'):'儲存失敗')}return t?JSON.parse(t):null};
+const rpc=async(fn,args)=>{let r;try{r=await fetch(SB+fn,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+ANON,'content-type':'application/json'},body:JSON.stringify(args)})}catch{throw new Error('連不上資料庫，請檢查網路')}const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message||''}catch{}if(m.startsWith('CONFLICT:')){const e=new Error('資料已被另一台裝置更新');try{e.conflict=JSON.parse(m.slice(9))}catch{}throw e}let c='';try{c=JSON.parse(t).code||''}catch{}const e=new Error(t.includes('bad pin')?'密碼不對':c==='57014'?'資料庫忙碌，讀取逾時':/[\u4e00-\u9fff]/.test(m)?m.replace('not found','找不到這筆'):fn==='sb_read'?'資料庫暫時無法回應':'儲存失敗');e.status=r.status;e.code=c;throw e}return t?JSON.parse(t):null};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 // 術語白話（點一下看解釋）：只標每段文字第一次出現的詞
 const GL={'帳面損益':'目前賺或虧，但還沒有賣出（用最新收盤計算）。雖然還沒賣，資產價值已經真的變多或變少；之後股價還可能繼續漲或跌。','已實現損益':'賣出後扣除買進成本、手續費和證交稅，真正賺到或虧掉的金額。','已實現淨獲利':'賣出後扣除買進成本、手續費和證交稅，真正賺到的金額。','獲利回吐':'原本賺的錢，因為股價下跌而變少。','停利':'上漲達到原本設定的條件時，賣出一部分，把部分獲利變成現金。','配置':'投資的錢分別放在哪些股票或 ETF、各占多少。','最大回撤':'指定期間內，從最高點往下跌最多的幅度。例如從 100 跌到 70，最大回撤就是 30%。','年線':'過去約 240 個交易日（約一年）收盤價的平均，用來看長期走勢。它不等於投資人的平均買進成本，因為每個人買的時間、價格和股數都不同；也不能預測明天漲跌。','限價':'下單時指定「最多付多少錢買」或「最少拿多少錢才賣」，價格不到就不會成交。','EPS':'每股盈餘：公司平均每一股賺了多少錢。','本益比':'股價是公司每股一年獲利的幾倍，用來比較貴或便宜，要跟這家公司的過去和同業比。它不代表幾年能回本：公司賺的錢不會全部發給你，獲利每年也會變動。','股價淨值比':'股價是每股淨值（公司資產扣掉負債後、平均每股分到的價值）的幾倍。景氣循環股、金融股常用它判斷貴不貴。','淨值比':'股價淨值比：股價是每股淨值的幾倍。','殖利率':'以現在股價計算，一年現金股利占股價的比例。它不等於實際報酬：股價跌的話，領到的股息可能補不回價差。','ROE':'股東權益報酬率：公司用股東的錢一年賺多少，代表賺錢效率。長期 15% 以上算優秀。','回撤':'股價從之前的高點跌了多少，例如從 100 跌到 80 就是回撤 20%。','回檔':'股價從高點往下跌一段。','安全邊際':'用比估計合理價更低的價格買，替估錯留一點緩衝。它只能降低部分估錯的風險，不能保證不虧；公司變差或市場大跌時，照樣可能大幅虧損。','資產再平衡':'調整各檔股票或 ETF 的比例，避免資金太集中在某一檔。最溫和的做法是把新的錢放到比例偏低的標的。','再平衡':'資產再平衡：調整各標的比例，避免太集中。','負債比':'公司的負債占總資產的比例。越高代表借越多錢，景氣不好時風險越大（金融業、營建業本來就高）。','營業現金流':'公司本業實際收進來的現金。帳面有賺、現金流卻是負的，要小心錢沒收回來；現金流比淨利高是好現象，但不代表獲利沒有其他問題。','自由現金流':'營業現金流扣掉買設備等投資後剩下的錢，是公司真正能拿來發股利、還債的錢。','業外':'本業以外的收入，例如賣土地、投資收益。通常不會每年都有，不能當成穩定獲利。','毛利率':'賣東西的收入扣掉直接成本後剩下的比例，代表產品賺錢的能力。','定期定額':'每個月固定日期、固定金額買進，把買進成本分散在不同時間。它不能消除風險：買的標的如果太貴、太集中，或市場長期下跌，一樣會虧損。','除息':'公司發現金股利的那天，股價會先扣掉股利金額。','景氣循環':'獲利跟著產業景氣大起大落的公司（如記憶體、航運）。景氣最好時本益比看起來最低，反而最容易買在高點。','合理價':'依公司獲利與歷史估值算出的大約價值，是估計不是預測；假設一變，合理價就會跟著變。','停損':'事先決定「跌到哪裡、或什麼條件發生就賣」，避免虧損擴大。','分批':'把要投入的錢分成幾次買（或賣），降低一次買在高點的風險。','零股':'不滿 1000 股（一張）的買賣，小錢也能買。','ETF':'一籃子股票或債券包成一檔，買一檔就分散到很多公司。但它仍會跟著整個市場漲跌，也可能集中在少數產業或大公司。','季線':'最近約 60 個交易日的平均股價，常用來看中期趨勢。','集中度':'是不是有太多錢押在同一檔股票、同一個市場或同一個產業。越集中，那裡下跌時影響越大。'};
@@ -243,8 +243,16 @@ if(!['ai','wait','watch','redo','out','cand','queue'].includes(oppSeg))oppSeg='a
 const TABS=[['home','首頁'],['hold','持股'],['opp','機會'],['asset','資產'],['set','設定']];
 if(!TABS.some(t=>t[0]===tab))tab='home';
 
-async function load(){
-  try{D=await rpc('sb_read',{p_pin:pin||''});loadErr=null;if(pin)ls.set('sb_pin',pin);render()}
+// 讀取失敗（資料庫忙碌逾時、暫時連不上）時自動重試，不顯示舊資料；同時間只送一個讀取請求，避免多個請求互相拖慢
+let loading=null,queued=null;
+function load(){if(!loading){loading=load1().finally(()=>{loading=null});return loading}
+  if(!queued)queued=loading.then(()=>{queued=null;return load()});return queued}
+const busyErr=e=>e&&e.message!=='密碼不對'&&(e.status==null||e.status>=500||e.code==='57014');
+async function readTry(){const W=[0,2000,5000,9000];let last;for(let i=0;i<W.length;i++){if(W[i]){if(!D)$('app').innerHTML=`<header class="top"><h1>存股小本</h1></header><div class="pending"><div><b>資料讀取中</b><p class="sm">資料庫回應較慢，自動重試第 ${i} 次（共 ${W.length-1} 次）…</p></div></div>`;await new Promise(r=>setTimeout(r,W[i]))}
+  try{return await rpc('sb_read',{p_pin:pin||''})}catch(e){last=e;if(!busyErr(e))throw e}}
+  last.message=`${last.message}，已自動重試 ${W.length-1} 次仍未成功，請稍後再按重新載入`;throw last}
+async function load1(){
+  try{D=await readTry();loadErr=null;if(pin)ls.set('sb_pin',pin);render()}
   catch(e){if(e.message==='密碼不對'){ls.del('sb_pin');gate(pin?'密碼不對':'')}else{loadErr=e.message;if(D)render();else{$('app').innerHTML=`<header class="top"><h1>存股小本</h1></header><div class="pending">${ic('warn')}<div><b>資料載入失敗</b><p class="sm">${esc(e.message)}。不顯示任何舊資料或估計值。</p><div class="btns"><button class="btn" id="re">重新載入</button></div></div></div>`;$('re').onclick=load}}}
 }
 function gate(msg){
