@@ -35,12 +35,17 @@ export default async function handler(req, res) {
       const V = { hold: { rule: 'hold' }, old: { rule: 'port', step: 0.15, frac: 0.1, park: '00865B' }, port15_10: { rule: 'port', step: 0.15, frac: 0.1 }, port20_20: { rule: 'port', step: 0.2, frac: 0.2 } };
       for (const a of [0.2, 0.3, 0.4, 0.5]) for (const f of [0.1, 0.2, 0.25]) V[`a${a * 100}_${f * 100}`] = { rule: 'asset', aStep: a, aFrac: f };
       for (const a of [0.3, 0.4]) for (const f of [0.1, 0.2]) V[`both${a * 100}_${f * 100}`] = { rule: 'both', aStep: a, aFrac: f, step: 0.15, frac: 0.1 };
+      if (req.query.set === '3') { for (const k of Object.keys(V)) if (!['hold', 'old', 'port15_10'].includes(k)) delete V[k];
+        V.a60_15 = { rule: 'asset', aStep: 0.6, aFrac: 0.15 };
+        V.a25_20 = { rule: 'asset', aStep: 0.25, aFrac: 0.2, gap: 0, rearm: 'never' };
+        V.a25_20_loss = { rule: 'asset', aStep: 0.25, aFrac: 0.2, gap: 0, rearm: 'loss' };
+        V.a25_20_prev = { rule: 'asset', aStep: 0.25, aFrac: 0.2, gap: 60, rearm: 'prev' }; }
       if (req.query.set === '2') { for (const k of Object.keys(V)) if (!['hold', 'old', 'a50_10', 'port15_10'].includes(k)) delete V[k];
         for (const a of [0.6, 0.75, 1]) for (const f of [0.1, 0.15]) V[`a${a * 100}_${f * 100}`] = { rule: 'asset', aStep: a, aFrac: f };
         V.a50_15 = { rule: 'asset', aStep: 0.5, aFrac: 0.15 }; V.a50_10g120 = { rule: 'asset', aStep: 0.5, aFrac: 0.1, gap: 120 }; V.a50_10g250 = { rule: 'asset', aStep: 0.5, aFrac: 0.1, gap: 250 };
         V.port15_10g120 = { rule: 'port', step: 0.15, frac: 0.1, gap: 120 }; }
       const out = { at: new Date().toISOString(), win: {} };
-      for (const [k, w] of Object.entries(W)) { if (k === 'eq4' || k === 'tw50') { /* ok */ } const r = {}; for (const [n, v] of Object.entries(V)) { if (n === 'old' && !w.s['00865B']) continue; const x = cashout(w.s, w.amt, { ...v, taxOf }); if (!['hold', 'old', 'a50_10', 'a75_10'].includes(n)) delete x.ev; r[n] = x; } out.win[k] = { note: w.note, r }; }
+      for (const [k, w] of Object.entries(W)) { if (k === 'eq4' || k === 'tw50') { /* ok */ } const r = {}; for (const [n, v] of Object.entries(V)) { if (n === 'old' && !w.s['00865B']) continue; const x = cashout(w.s, w.amt, { ...v, taxOf }); if (!['a25_20', 'a25_20_loss', 'a60_15'].includes(n)) delete x.ev; r[n] = x; } out.win[k] = { note: w.note, r }; }
       return res.status(200).json(out);
     }
     const out = { at: new Date().toISOString(), src: 'FinMind（證交所／櫃買中心日收盤、除權息結果）', per: {}, port: null };

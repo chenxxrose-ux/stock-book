@@ -96,7 +96,7 @@ export function portfolio(series, target, monthlyAmt, opt = {}) {
 // 停利「領現金」回測：每天收盤判斷、隔一個交易日收盤成交（不用未來資料）。賣出的錢領出來不再投入，計入總資產比較。
 // rule: hold | port（整體獲利每 step 一級，賣最賺那檔 frac；park 有值=轉買該檔） | asset（單檔獲利每 aStep 一級，賣該檔 aFrac） | both（asset + port 領現）
 export function cashout(series, monthlyAmt, opt = {}) {
-  const { fee = 0.001425, taxOf = () => 0.001, rule = 'hold', step = 0.15, frac = 0.1, park = null, aStep = 0.3, aFrac = 0.2, gap = 60, bond = c => /B$/.test(c), from = null } = opt;
+  const { fee = 0.001425, taxOf = () => 0.001, rule = 'hold', step = 0.15, frac = 0.1, park = null, aStep = 0.3, aFrac = 0.2, gap = 60, bond = c => /B$/.test(c), from = null, rearm = 'prev' } = opt;
   const codes = Object.keys(series);
   const dates = series[codes[0]].d.filter(x => (!from || x >= from) && codes.every(c => series[c].m.has(x)));
   const sh = {}, cb = {}, eff = {}, lastSell = {}; for (const c of codes) { sh[c] = 0; cb[c] = 0; eff[c] = 0; lastSell[c] = -1e9; }
@@ -119,7 +119,7 @@ export function cashout(series, monthlyAmt, opt = {}) {
     if (U > pkU) pkU = U; if (pkU - U > gbU) { gbU = pkU - U; gbUp = pkU > 0 ? gbU / pkU : 0; }
     if (rule === 'asset' || rule === 'both') for (const c of codes) { if (bond(c) || sh[c] <= 0 || cb[c] <= 0) continue;
       const g = mv(c) / cb[c] - 1, L = Math.max(Math.floor(g / aStep), 0);
-      if (eff[c] > 0 && g < (eff[c] - 1) * aStep) eff[c] = L;
+      if (eff[c] > 0 && (rearm === 'prev' ? g < (eff[c] - 1) * aStep : rearm === 'loss' ? g < 0 : false)) eff[c] = L;
       if (L >= 1 && L > eff[c] && i - lastSell[c] >= gap) { pend.push([c, aFrac, `單檔+${Math.round(g * 100)}%`]); eff[c] = L; } }
     if (rule === 'port' || rule === 'both') { const g = CB > 0 ? U / CB : 0, L = Math.max(Math.floor(g / step), 0);
       if (pEff > 0 && g < (pEff - 1) * step) pEff = L;
