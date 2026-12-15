@@ -124,7 +124,7 @@ export function cashout(series, monthlyAmt, opt = {}) {
     // B 遞進式：第一次 +aStep（以實際成本）；之後要「還原權息、分割後的價格」比上一個觸發門檻價再漲 pStep，且當時仍賺錢。定期定額攤低成本不會單獨觸發。
     if (rule === 'prog') for (const c of codes) { if (bond(c) || sh[c] <= 0 || cb[c] <= 0) continue;
       const g = mv(c) / cb[c] - 1;
-      if (!anc[c]) { if (g >= aStep) { anc[c] = px[c]; pend.push([c, aFrac, `首次+${Math.round(g * 100)}%`]); } }
+      if (!anc[c]) { if (g >= aStep) { let a = cb[c] / sh[c] * (1 + aStep); while (px[c] >= a * (1 + pStep)) a *= 1 + pStep; anc[c] = a; pend.push([c, aFrac, `首次+${Math.round(g * 100)}%`]); } }
       else if (g > 0 && px[c] >= anc[c] * (1 + pStep)) { let a = anc[c]; while (px[c] >= a * (1 + pStep)) a *= 1 + pStep; anc[c] = a; pend.push([c, aFrac, `比上次門檻再漲${Math.round(pStep * 100)}%`]); } }
     if (rule === 'port' || rule === 'both') { const g = CB > 0 ? U / CB : 0, L = Math.max(Math.floor(g / step), 0);
       if (pEff > 0 && g < (pEff - 1) * step) pEff = L;

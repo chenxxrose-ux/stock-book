@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121504">
+<meta name="build" content="2026121505">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -581,62 +581,68 @@ const TPC={'待執行':'s-redo','未成交':'s-price','部分成交':'s-watch','
 function protNow(C){const P=D.protect;if(!P)return null;
   const act=(P.tps||[]).filter(t=>['待執行','未成交'].includes(t.state)||(t.state==='部分成交'&&String(t.plan.review_by)>=today));
   const seen=new Set();const live=act.filter(t=>!seen.has(t.code)&&seen.add(t.code)).sort((a,b)=>N(b.plan.realized)-N(a.plan.realized));
-  return {...P,act:live,sell:live.filter(t=>t.state==='待執行')}}
+  // 停利計畫只在「今天的價格」或「最新收盤且行情沒過期」時算有效；否則只顯示為待重新確認，不當成賣出指令
+  live.forEach(t=>{t.ok=t.state!=='未成交'&&(String(t.d)===today||(!C.stale&&!!C.fresh&&String(t.d)>=String(C.fresh)))});
+  return {...P,act:live,sell:live.filter(t=>t.state==='待執行'&&t.ok),hold:live.filter(t=>!t.ok)}}
 function todoCard(C,sells,urgentB){
-  const P=protNow(C);let v,why,link='';const pls=P?P.sell:[];
-  const sayP=()=>pls.map((t,k)=>`${pls.length>1?`${k+1}. `:''}${esc(t.plan.name)}（${esc(t.code)}）賣 ${N(t.plan.shares).toLocaleString()} 股`).join('、');
-  if(pls.length){v='賣出一小部分（停利）';why=`${sayP()}，把一部分獲利領出來。詳細做法在下面「獲利保護」。`}
-  else if(C.stale||(!C.scanOK&&!C.aiFresh)){v='暫時觀望';why='今天的行情還沒更新完成，資料不完整時系統不給買賣建議。'}
+  const P=protNow(C);let v,why,link='';const pls=P?P.sell:[],old=P?P.hold:[];
+  const sayP=()=>pls.map((t,k)=>`${pls.length>1?`${k+1}. `:''}${esc(t.plan.name)}（${esc(t.code)}）賣 ${N(t.plan.shares).toLocaleString()} 股，參考價 ${Number(t.plan.limit_px).toFixed(2)} 元`).join('；');
+  if(pls.length){v='賣出一小部分（停利）';why=`${sayP()}。賣的股數、價格、領回多少錢都在下面「獲利保護」，照著做就好。`}
+  else if(old.length){v='暫時不要下單';why=`${old.map(t=>esc(t.plan.name)).join('、')} 的停利建議${old.some(t=>t.state==='未成交')?'已經到期':'用的價格不是最新的'}，下次檢查會用最新價格重算，在那之前先不要照舊價格掛單。`}
+  else if(C.stale||(!C.scanOK&&!C.aiFresh)){v='暫時不要下單';why='今天的行情還沒更新完成，資料不完整時系統不給買賣建議。定期定額照常。'}
   else if(sells.length){v='賣出';why=`${sells.map(a=>esc(a.name)).join('、')} 有賣出建議，請看下面「需要確認的研究事項」。`}
   else if(urgentB.length){v='可以考慮買進';why=`${urgentB.map(a=>esc(a.name)).join('、')} 價格符合研究時設定的條件；要不要買、買多少由你決定。`;link='<a class="lk" href="#opp" data-goseg="ai">看研究方案 '+ic('chev')+'</a>'}
-  else{v='繼續持有';why='今天不需要買或賣。每月定期定額照原本設定扣款。'}
+  else{v='繼續持有，定期定額照常';why='今天不需要買或賣。'}
   const at=pls.length?pls[0].created:null;
   return `<div class="card todo"><p class="xs mute" style="margin:0">今天要做什麼${at?`・依 ${dt(at)} 價格`:C.fresh?`・依 ${md(C.fresh)} 收盤`:''}</p><b class="tv">${v}</b><p class="sm" style="margin:6px 0 0">${why}</p>${link}</div>`;
 }
-function tpBox(t,k,n){const pl=t.plan,rem=N(pl.shares)-N(t.filled);
-  return `<div class="bs ${TPC[t.state]||'s-redo'}"${k?' style="margin-top:10px"':''}><span class="tag ${TPC[t.state]||'s-redo'}">${n>1?`第 ${k+1} 優先・`:''}${t.state==='待執行'?'適合先賣一部分':t.state==='部分成交'?`部分成交：已賣 ${N(t.filled).toLocaleString()} 股`:'到期沒有成交，等重新評估'}</span><dl class="kv n" style="margin-top:8px">
-    <dt>賣哪一檔</dt><dd><b>${esc(pl.name)}</b> ${esc(pl.code)}</dd>
-    <dt>為什麼賣</dt><dd>這檔帳面獲利跨過 +${pl.level_pct}% 停利門檻${pl.reissue?'（上次沒成交，用最新價格重新提醒）':''}；先把一部分獲利放進口袋，不是預測會跌</dd>
-    <dt>目前帳面獲利</dt><dd>${sgn(N(pl.upl))}（+${Number(pl.gain_pct).toFixed(1)}%）</dd>
-    <dt>建議賣幾股</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b>（你有 ${N(pl.hold_shares).toLocaleString()} 股的 ${Math.round(N(pl.sell_pct))}%）${t.state==='部分成交'?`，還有 ${rem.toLocaleString()} 股沒賣`:''}</dd>
-    <dt>什麼時候、掛多少</dt><dd>今天收盤前或下一個交易日，參考掛 <b>${pl.limit_px} 元</b>（${dt(t.created)} 的價格，不保證成交）</dd>
-    <dt>賣出總金額</dt><dd>${money(N(pl.amount))}</dd>
-    <dt>手續費＋交易稅</dt><dd>${money(N(pl.fee))}＋${money(N(pl.tax))}</dd>
-    <dt>預計領回現金</dt><dd><b>${money(N(pl.cash_back))}</b></dd>
-    <dt>其中本金</dt><dd>${money(N(pl.principal_back))}</dd>
-    <dt>其中真正賺到</dt><dd>${amt(N(pl.realized))}</dd>
-    <dt>賣後剩下</dt><dd>${N(pl.remaining).toLocaleString()} 股繼續放，定期定額照扣；領回的錢直接領出來用，不再投入</dd>
-    <dt>沒成交怎麼辦</dt><dd>${md(pl.review_by)} 用最新價格重新評估一次：還在門檻以上會再提醒一次，回到門檻以下這次就不賣</dd></dl>
-    ${['待執行','部分成交'].includes(t.state)?`<div class="g2" style="margin-top:10px"><button class="btn g" data-sheet="trade" data-side="sell" data-code="${esc(pl.code)}" data-sh="${t.state==='部分成交'?rem:N(pl.shares)}" data-px="${pl.limit_px}">記錄已賣出</button>${t.state==='待執行'?`<button class="btn g" data-sheet="tpskip" data-tp="${t.id}">這次不賣</button>`:''}</div>`:''}
-    <p class="xs mute">只是建議，不會自動下單；金額以實際成交為準。</p></div>`}
+// 停利操作卡：12 項都由資料庫依最新有效價格算好，這裡只負責白話呈現，不讓使用者自己換算
+function tpBox(t,k,n){const pl=t.plan,rem=N(pl.shares)-N(t.filled),now=tw(Date.now()),open=String(t.d)===today&&now.getUTCDay()>0&&now.getUTCDay()<6&&now.getUTCHours()*60+now.getUTCMinutes()<13*60+20;
+  const tag=t.ok===false?'暫時不要下單':t.state==='部分成交'?`已賣 ${N(t.filled).toLocaleString()} 股，還剩 ${rem.toLocaleString()} 股沒賣`:'建議賣出一小部分';
+  const why=pl.kind==='next'?`股價比上一次停利價（換算除權息、分割後約 ${Number(pl.anchor_px).toFixed(2)} 元）又漲了 25% 以上，而且現在還是賺錢`:`這檔帳面獲利第一次到 +25%（你的平均成本 ${Number(pl.avg_cost).toFixed(2)} 元，現在 ${Number(pl.ref_px).toFixed(2)} 元）`;
+  return `<div class="bs ${t.ok===false?'s-price':TPC[t.state]||'s-redo'}"${k?' style="margin-top:10px"':''}><span class="tag ${t.ok===false?'s-price':TPC[t.state]||'s-redo'}">${n>1?`第 ${k+1} 優先・`:''}${tag}</span>${t.ok===false?`<p class="sm" style="margin:8px 0 0"><b>先不要照這個價格掛單：</b>${t.state==='未成交'?`這份建議已經到期（${md(pl.review_by)}）`:`這份計畫是用 ${md(t.d)} 的價格算的，今天的行情還沒確認`}。下次檢查會用最新價格重算，新的建議出來再照做。</p>`:''}<dl class="kv n" style="margin-top:8px">
+    <dt>1. 賣哪一檔</dt><dd><b>${esc(pl.name)}</b> ${esc(pl.code)}</dd>
+    <dt>2. 為什麼現在賣</dt><dd>${why}${pl.reissue?'（上次沒成交，這是用最新價格重新提醒的一次）':''}。先把一小部分獲利換成現金，不是預測會跌。</dd>
+    <dt>3. 你現在有</dt><dd>${N(pl.hold_shares).toLocaleString()} 股</dd>
+    <dt>4. 這次賣</dt><dd><b>${N(pl.shares).toLocaleString()} 股</b>（約 ${Math.round(N(pl.sell_pct))}%）${N(pl.shares)<1000?'，不到 1 張要用「零股」下單':''}</dd>
+    <dt>5. 參考掛單價</dt><dd><b>${Number(pl.limit_px).toFixed(2)} 元</b>（限價，不保證成交）</dd>
+    <dt>6. 什麼時候賣</dt><dd>${open?'今天 13:30 收盤前':'下一個交易日'}${N(pl.shares)<1000?'（零股 9:00～13:30 盤中可下單）':''}</dd>
+    <dt>7. 賣出總金額</dt><dd>${money(N(pl.amount))}</dd>
+    <dt>8. 實際領回現金</dt><dd><b>${money(N(pl.cash_back))}</b>（已扣手續費 ${money(N(pl.fee))}、證交稅 ${money(N(pl.tax))}）</dd>
+    <dt>9. 其中</dt><dd>本金 ${money(N(pl.principal_back))}，真正賺到 ${amt(N(pl.realized))}</dd>
+    <dt>10. 賣完還剩</dt><dd>${N(pl.remaining).toLocaleString()} 股，繼續放著，定期定額照扣</dd>
+    <dt>11. 下一次再賣</dt><dd>股價大約漲到 <b>${Number(pl.next_px).toFixed(2)} 元</b>才會再提醒（換算除權息、分割後）</dd>
+    <dt>12. 沒成交或跌回去</dt><dd>不用追價。到 ${md(pl.review_by)} 還沒成交，系統會用最新價格重算並再提醒一次；如果股價跌回 ${Number(pl.trig_px).toFixed(2)} 元以下，這次就不賣，繼續持有。</dd></dl>
+    ${['待執行','部分成交'].includes(t.state)?`<div class="g2" style="margin-top:10px"><button class="btn g" data-sheet="trade" data-side="sell" data-code="${esc(pl.code)}" data-sh="${t.state==='部分成交'?rem:N(pl.shares)}" data-px="${Number(pl.limit_px).toFixed(2)}">記錄已賣出</button>${t.state==='待執行'?`<button class="btn g" data-sheet="tpskip" data-tp="${t.id}">這次不賣</button>`:''}</div>`:''}
+    <p class="xs mute">系統不會幫你下單；賣出後請按「記錄已賣出」，填券商實際成交的股數和價格。賣出的錢直接領出來用，不再投入。</p></div>`}
 function protCard(C){
   const P=protNow(C);if(!P||P.profit==null)return '';
-  const R=P.rule||{},stp=N(R.a_step)||25,frc=N(R.a_frac)||20,gbp=N(P.giveback_pct)||0;
+  const R=P.rule||{},stp=N(R.a_step)||25,frc=N(R.a_frac)||10,pst=N(R.p_step)||25,gbp=N(P.giveback_pct)||0;
   const st=P.sell.length?'分批減碼':P.status==='分批減碼'?'續抱':P.status;
-  const near=(P.rows||[]).filter(r=>r.next_pct!=null).sort((a,b)=>N(a.next_px)/N(a.px)-N(b.next_px)/N(b.px))[0];
+  const near=(P.rows||[]).filter(r=>r.next_px!=null).sort((a,b)=>N(a.next_px)/N(a.px)-N(b.next_px)/N(b.px))[0];
   const head=`<dl class="kv n pk"><dt>目前帳面獲利</dt><dd>${amt(N(P.profit),N(P.cost))}</dd>
    <dt>最多曾經賺</dt><dd>${sgn(N(P.peak))}<span class="xs mute">（${md(P.peak_d)}）</span></dd>
    <dt>已縮水</dt><dd>${N(P.giveback)>0?`${money(N(P.giveback))}<span class="xs mute">（${gbp}%）</span>`:'沒有，現在就是最高點'}</dd>
    <dt>已實現淨獲利</dt><dd>${N(P.realized_total)?sgn(N(P.realized_total)):'還沒有賣出過'}</dd>
    <dt>賣出所得</dt><dd>${N(P.cashout_total)?`${money(N(P.cashout_total))}<span class="xs mute">（其中本金 ${money(N(P.principal_out))}）</span>`:'NT$0'}</dd>
    <dt>已提領現金</dt><dd>${money(N(P.withdrawn_total)||0)} <button class="lk" data-sheet="withdraw" style="border:0;background:none;padding:0">記錄提領</button></dd>
-   ${near?`<dt>下次停利門檻</dt><dd>${esc(near.name)} 到 +${near.next_pct}%（約 ${near.next_px} 元）</dd><dt>離門檻還差</dt><dd>${N(near.next_gap)>0?`市值再多 ${money(N(near.next_gap))}（股價約再漲 ${((N(near.next_px)/N(near.px)-1)*100).toFixed(1)}%）`:'已到門檻'}</dd>`:''}</dl>`;
+   ${near?`<dt>下次停利價</dt><dd>${esc(near.name)} 約 ${Number(near.next_px).toFixed(2)} 元</dd><dt>離停利價還差</dt><dd>${N(near.next_gap)>0?`股價約再漲 ${((N(near.next_px)/N(near.px)-1)*100).toFixed(1)}%（市值再多 ${money(N(near.next_gap))}）`:'已到'}</dd>`:''}</dl>`;
   let act='';
   if(P.act.length)act=P.act.map((t,k)=>tpBox(t,k,P.act.length)).join('');
-  else act=`<div class="bs ${st==='觀察停利'?'s-watch':'s-none'}">${pTag(st)}<p>現在不用賣。每一檔帳面獲利到 +${stp}%、+${stp*2}%…才會建議賣當時持股的 ${frc}%。</p></div>`;
+  else act=`<div class="bs ${st==='觀察停利'?'s-watch':'s-none'}">${pTag(st)}<p><b>繼續持有，定期定額照常。</b>現在沒有要賣的股票。</p></div>`;
   if(P.review){const rv=P.review,w=(rv.contrib||[]).filter(x=>N(x.change)<0).slice(0,2);
-    act+=`<div class="bs s-watch" style="margin-top:10px"><span class="tag s-watch">獲利回吐</span><p style="margin-top:6px">整體獲利最多曾到 ${money(N(rv.peak))}（${md(rv.peak_d)}），現在約 ${money(N(rv.now))}，少賺了 ${money(N(rv.giveback))}（${rv.giveback_pct}%）${w.length?`，主要是 ${w.map(x=>`${esc(x.name)} 少 ${money(-N(x.change))}`).join('、')}`:''}。</p><p class="sm">這不是賣出指令：下跌本身不是賣的理由，單檔到停利門檻才會建議賣。下一步：看下面每一檔的狀況；定期定額照常。${rv.baseline||((D.protect_log||[]).some(l=>l.code==='_dd'&&l.src==='上線基準')&&!(D.protect_log||[]).some(l=>l.code==='_dd'&&l.src!=='上線基準'))?'（這一波回吐在功能上線前就發生了，所以沒有另外推播。）':''}</p></div>`}
-  const rows=(P.rows||[]).map(r=>`<div class="row"><div class="rt"><b>${esc(r.name)} <span class="mute sm">${esc(r.code)}</span></b>${r.status==='債券不停利'?'<span class="tag s-none">債券不停利</span>':pTag(r.status)}</div><div class="rm n"><span>現在 ${sgn(N(r.upl))}（${N(r.pct)>=0?'+':''}${Number(r.pct).toFixed(1)}%）${r.next_px?`・到 ${r.next_px} 元（+${r.next_pct}%）提醒`:''}</span><span>占 ${r.weight}%</span></div>${r.note?`<p class="xs mute" style="margin:4px 0 0">${esc(r.note)}</p>`:''}</div>`).join('');
-  const hist=(P.tps||[]).filter(t=>!P.act.includes(t)).slice(0,6).map(t=>`<div class="row"><div class="rt"><span class="sm">${md(t.d)} ${esc(t.plan.name)} +${t.plan.level_pct}% 賣 ${N(t.plan.shares).toLocaleString()} 股</span><span class="tag ${TPC[t.state]||'s-none'}">${esc(t.state)}</span></div>${t.note?`<p class="xs mute" style="margin:4px 0 0">${esc(t.note)}</p>`:''}</div>`).join('');
+    act+=`<div class="bs s-watch" style="margin-top:10px"><span class="tag s-watch">獲利回吐</span><p style="margin-top:6px">整體獲利最多曾到 ${money(N(rv.peak))}（${md(rv.peak_d)}），現在約 ${money(N(rv.now))}，少賺了 ${money(N(rv.giveback))}（${rv.giveback_pct}%）${w.length?`，主要是 ${w.map(x=>`${esc(x.name)} 少 ${money(-N(x.change))}`).join('、')}`:''}。</p><p class="sm">這不是賣出指令：下跌本身不是賣的理由，到停利價才會建議賣。定期定額照常。${rv.baseline||((D.protect_log||[]).some(l=>l.code==='_dd'&&l.src==='上線基準')&&!(D.protect_log||[]).some(l=>l.code==='_dd'&&l.src!=='上線基準'))?'（這一波回吐在功能上線前就發生了，所以沒有另外推播。）':''}</p></div>`}
+  const rows=(P.rows||[]).map(r=>`<div class="row"><div class="rt"><b>${esc(r.name)} <span class="mute sm">${esc(r.code)}</span></b>${r.status==='債券不停利'?'<span class="tag s-none">債券不停利</span>':pTag(r.status)}</div><div class="rm n"><span>現在 ${sgn(N(r.upl))}（${N(r.pct)>=0?'+':''}${Number(r.pct).toFixed(1)}%）${r.next_px?`・到 ${Number(r.next_px).toFixed(2)} 元提醒`:''}</span><span>占 ${r.weight}%</span></div>${r.note?`<p class="xs mute" style="margin:4px 0 0">${esc(r.note)}</p>`:''}</div>`).join('');
+  const hist=(P.tps||[]).filter(t=>!P.act.includes(t)).slice(0,6).map(t=>`<div class="row"><div class="rt"><span class="sm">${md(t.d)} ${esc(t.plan.name)} 賣 ${N(t.plan.shares).toLocaleString()} 股・${Number(t.plan.limit_px).toFixed(2)} 元</span><span class="tag ${TPC[t.state]||'s-none'}">${esc(t.state)}</span></div>${t.note?`<p class="xs mute" style="margin:4px 0 0">${esc(t.note)}</p>`:''}</div>`).join('');
   const nm=c=>((P.rows||[]).find(r=>r.code===c)||{}).name||c;
   const log=(D.protect_log||[]).filter(l=>l.src!=='上線基準'||l.code==='_dd').slice(0,4).map(l=>`${dt(l.at)} ${l.code==='_amt'?`獲利檢視：整體獲利第一次到 ${money(N(l.lvl)*(N(R.amt_step)||20000))}`:l.code==='_dd'?(l.src==='上線基準'?'上線時已在回吐中（不補發推播）':'獲利回吐提醒'):esc(nm(l.code))}`).join('<br>');
   const wd=(P.withdraws||[]).slice(0,5).map(w=>`${md(w.date)} 提領 ${money(N(w.amount))}${w.note?`（${esc(w.note)}）`:''}`).join('<br>');
   return `<h2>獲利保護 ${pTag(st)}</h2><div class="card">${head}${act}
-   <details class="learn"><summary>每一檔的獲利、停利紀錄與規則 ${ic('chev','c')}</summary><div class="list" style="margin-top:8px">${rows}</div>
+   <details class="learn"><summary>每一檔的停利價、紀錄與規則 ${ic('chev','c')}</summary><div class="list" style="margin-top:8px">${rows}</div>
    ${hist?`<p class="sm" style="margin-top:12px"><b>停利紀錄</b></p><div class="list">${hist}</div>`:''}
-   <p>規則：每一檔各自看自己的獲利（用剩下持股的實際成本算）。股票型 ETF 帳面獲利到 +${stp}%、+${stp*2}%、+${stp*3}%…每到一級，建議賣<b>當時持股的 ${frc}%</b>；一次跨過好幾級也只賣一次 ${frc}%。同一級成交或你選擇略過後，不會因為價格上下震盪或定期定額改變成本又提醒；沒成交到期會用最新價格再提醒一次。債券 ETF 不停利。賣出的錢直接領出來，不再投入；定期定額不變，不會自動下單。</p>
+   <p>規則（遞進式停利）：每一檔第一次帳面獲利到 +${stp}%（用你的實際成本），建議賣<b>當時持股的 ${frc}%</b>。之後股價（換算除權息、分割後）要比上一次停利價<b>再漲 ${pst}%</b>，而且當時還是賺錢，才會再建議賣 ${frc}%。一次跨過好幾級也只賣一次 ${frc}%。定期定額攤低成本不會單獨觸發；同一個停利價只提醒一次，沒成交到期會再提醒一次。債券 ETF 不停利。賣出的錢直接領出來，不再投入；定期定額不變，不會自動下單。</p>
    <p>另外兩種提醒（都不是賣出指令）：整體帳面獲利第一次到 ${money(N(R.amt_step)||20000)}、${money((N(R.amt_step)||20000)*2)}…時做「獲利檢視」（下一次：${money(N(P.next_amt))}）；整體獲利曾到 ${money(N(R.dd_min)||20000)} 以上、又縮水 ${N(R.dd_pct)||25}% 且超過 ${money(N(R.dd_amt)||5000)} 時發「獲利回吐」提醒，同一波只提醒一次。</p>
-   <p>回測（你的 5 檔、照你的扣款金額，2019/11～2026/12，領出的現金計入）：持股市值加上領出的現金，比完全不賣少約 11%；但領回約 93 萬現金（其中真正賺到約 45 萬），最大獲利回吐少一半以上，平均一年賣不到 3 次。已知限制：單檔獲利很高之後（例如 +300% 以上），每多 25 個百分點只差幾 % 的漲幅，會越賣越頻繁、長期持股會變得很少。</p>
+   <p>為什麼選這個：回測（你的 5 檔、照你的扣款金額，領出的現金計入）顯示，每次只賣 10% 能把一部分獲利實際領回、讓最大回吐比完全不賣少約四成以上，又能把大部分核心持股留下來；代價是長期總資產比完全不賣少一些。</p>
    ${wd?`<p class="xs mute">提領紀錄：<br>${wd}</p>`:''}
    <p class="xs mute">從 ${md(P.track_from)} 開始記錄獲利高點（之前沒有紀錄）。交易時段每 20 分鐘檢查一次，行情不是最新時不發賣出提醒。${log?'<br>最近提醒：'+log:''}</p></details></div>`;
 }
@@ -1005,7 +1011,7 @@ function openSheet(kind,code,ds){ds=ds||{};
      async()=>{await rpc('sb_withdraw_add',{p_pin:pin,p:{date:$('w_d').value,amount:N($('w_a').value),note:$('w_n').value}})},
      ()=>{const E=[],d=$('w_d').value,a=N($('w_a').value);if(!d)E.push(['w_d','請選日期']);else if(d>today)E.push(['w_d','日期不能是未來']);if(!(a>0))E.push(['w_a','金額要大於 0']);return E});return}
   if(kind==='tpskip'){const t=(((D.protect||{}).tps)||[]).find(x=>String(x.id)===String(ds.tp));if(!t)return;
-    sheet('這次不賣',`<p>${esc(t.plan.name)}（${esc(t.code)}）+${t.plan.level_pct}% 的停利建議會標成「略過」，這一級不會再提醒，到下一級才會再評估。</p>`,async()=>{await rpc('sb_tp_skip',{p_pin:pin,p_id:+t.id})},null,{ok:'確定略過'});return}
+    sheet('這次不賣',`<p>${esc(t.plan.name)}（${esc(t.code)}）這次賣 ${N(t.plan.shares).toLocaleString()} 股的建議會標成「略過」。同一個停利價不會再提醒，股價到下一個停利價（約 ${Number(t.plan.next_px).toFixed(2)} 元）才會再評估。</p>`,async()=>{await rpc('sb_tp_skip',{p_pin:pin,p_id:+t.id})},null,{ok:'確定略過'});return}
   if(kind==='trade'){
     const pre=ds.adv?(D.advice||[]).find(a=>String(a.id)===String(ds.adv)):null;
     // 只列跟這筆交易有關的建議：同代號、方向相符（買進對買進建議、賣出對賣出建議）、還在有效期內
