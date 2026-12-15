@@ -1,6 +1,6 @@
 // 獲利保護回測：抓長期歷史（FinMind 公開資料）→ 用 _bt.js 模擬，回傳結果（不寫入資料庫）。只接受伺服器金鑰呼叫。
 import { authed } from './_sb.js';
-import { study, totalReturn, portfolio } from './_bt.js';
+import { study, totalReturn, portfolio, cashout } from './_bt.js';
 const UA = { 'user-agent': 'Mozilla/5.0 (stock-book personal tracker)', accept: 'application/json' };
 async function fm(ds, code, from, extra = '') {
   let err;
@@ -24,6 +24,21 @@ export default async function handler(req, res) {
   const codes = String(req.query.codes || '0050,006208,0056,00919,00646,00662,00865B').toUpperCase().split(',').filter(c => /^[0-9A-Z]{4,6}$/.test(c)).slice(0, 8);
   try {
     const H = {}; for (const c of codes) H[c] = await load(c);
+    if (req.query.mode === 'cash') {
+      const ser = (map) => Object.fromEntries(Object.entries(map).map(([k, c]) => { const h = H[c]; const tr = totalReturn(h.d, h.c, h.divs); return [k, { d: h.d, m: new Map(h.d.map((x, i) => [x, tr[i]])) }]; }));
+      const taxOf = c => TAX[c] ?? (/B$/.test(c) ? 0 : 0.001);
+      const W = {
+        mix: { note: '你的 5 檔與每月金額；00919 用 0056 代替（00919 2022/10 才上市）；00865B 2019/11 上市，從那時開始', s: ser({ '006208': '006208', '00919': '0056', '00646': '00646', '00662': '00662', '00865B': '00865B' }), amt: { '006208': 4000, '00919': 1000, '00646': 4000, '00662': 3000, '00865B': 2000 } },
+        eq4: { note: '不含債券 4 檔，00662 2016/06 上市起', s: ser({ '006208': '006208', '00919': '0056', '00646': '00646', '00662': '00662' }), amt: { '006208': 4000, '00919': 1000, '00646': 4000, '00662': 3000 } },
+        tw50: { note: '只買 0050 每月 14,000，2003 起（含 2008 金融海嘯）', s: ser({ '0050': '0050' }), amt: { '0050': 14000 } },
+      };
+      const V = { hold: { rule: 'hold' }, old: { rule: 'port', step: 0.15, frac: 0.1, park: '00865B' }, port15_10: { rule: 'port', step: 0.15, frac: 0.1 }, port20_20: { rule: 'port', step: 0.2, frac: 0.2 } };
+      for (const a of [0.2, 0.3, 0.4, 0.5]) for (const f of [0.1, 0.2, 0.25]) V[`a${a * 100}_${f * 100}`] = { rule: 'asset', aStep: a, aFrac: f };
+      for (const a of [0.3, 0.4]) for (const f of [0.1, 0.2]) V[`both${a * 100}_${f * 100}`] = { rule: 'both', aStep: a, aFrac: f, step: 0.15, frac: 0.1 };
+      const out = { at: new Date().toISOString(), win: {} };
+      for (const [k, w] of Object.entries(W)) { if (k === 'eq4' || k === 'tw50') { /* ok */ } const r = {}; for (const [n, v] of Object.entries(V)) { if (n === 'old' && !w.s['00865B']) continue; const x = cashout(w.s, w.amt, { ...v, taxOf }); if (!['hold', 'old', 'a30_20', 'both30_10'].includes(n)) delete x.ev; r[n] = x; } out.win[k] = { note: w.note, r }; }
+      return res.status(200).json(out);
+    }
     const out = { at: new Date().toISOString(), src: 'FinMind（證交所／櫃買中心日收盤、除權息結果）', per: {}, port: null };
     for (const c of codes) { const h = H[c]; out.per[c] = { ...study(c, h.d, h.c, h.divs, { tax: TAX[c] ?? 0.001 }), divSrc: h.src, nDiv: h.divs.length }; }
     const pc = { '006208': '006208', '00919': H['00919'] && H['0056'] ? '0056' : null, '00646': '00646', '00662': '00662', '00865B': '00865B' };

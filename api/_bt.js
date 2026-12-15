@@ -93,3 +93,41 @@ export function portfolio(series, target, monthlyAmt, opt = {}) {
   const last = dates[dates.length - 1]; const W = codes.reduce((s, c) => s + sh[c] * series[c].m.get(last), 0);
   return { from: dates[0], to: last, put: Math.round(put), W: Math.round(W), giveback: Math.round(gb), gbPct: +(gbPct * 100).toFixed(0), locked: Math.round(locked), mdd: +(mdd * 100).toFixed(1), nSell, costs: Math.round(costs), w: Object.fromEntries(codes.map(c => [c, +(sh[c] * series[c].m.get(last) / W * 100).toFixed(1)])) };
 }
+// 停利「領現金」回測：每天收盤判斷、隔一個交易日收盤成交（不用未來資料）。賣出的錢領出來不再投入，計入總資產比較。
+// rule: hold | port（整體獲利每 step 一級，賣最賺那檔 frac；park 有值=轉買該檔） | asset（單檔獲利每 aStep 一級，賣該檔 aFrac） | both（asset + port 領現）
+export function cashout(series, monthlyAmt, opt = {}) {
+  const { fee = 0.001425, taxOf = () => 0.001, rule = 'hold', step = 0.15, frac = 0.1, park = null, aStep = 0.3, aFrac = 0.2, gap = 60, bond = c => /B$/.test(c), from = null } = opt;
+  const codes = Object.keys(series);
+  const dates = series[codes[0]].d.filter(x => (!from || x >= from) && codes.every(c => series[c].m.has(x)));
+  const sh = {}, cb = {}, eff = {}, lastSell = {}; for (const c of codes) { sh[c] = 0; cb[c] = 0; eff[c] = 0; lastSell[c] = -1e9; }
+  let put = 0, cash = 0, realized = 0, prinOut = 0, costs = 0, nSell = 0, mon = null, pEff = 0, pLast = -1e9;
+  let pkT = 0, gbT = 0, gbTp = 0, pkU = 0, gbU = 0, gbUp = 0; const pend = []; const ev = [];
+  const sell = (c, q, px, i, why) => { if (q <= 0) return; const amt = q * px, f = amt * (fee + taxOf(c)), basis = cb[c] * q / sh[c];
+    sh[c] -= q; cb[c] -= basis; costs += f; nSell++; lastSell[c] = i; const net = amt - f;
+    if (park && rule === 'port') { sh[park] += net * (1 - fee) / series[park].m.get(dates[i]); cb[park] += net; costs += net * fee; }
+    else { cash += net; prinOut += basis; } realized += net - basis; if (ev.length < 400) ev.push([dates[i], c, why, Math.round(net), Math.round(net - basis)]); };
+  for (let i = 0; i < dates.length; i++) {
+    const d = dates[i]; const px = Object.fromEntries(codes.map(c => [c, series[c].m.get(d)]));
+    // 前一天決定的賣出，今天收盤成交
+    while (pend.length) { const [c, f, why] = pend.shift(); if (sh[c] > 0) sell(c, sh[c] * f, px[c], i, why); }
+    if (d.slice(0, 7) !== mon) { mon = d.slice(0, 7);
+      for (const c of codes) { const a = monthlyAmt[c] || 0; if (!a) continue; put += a; sh[c] += a * (1 - fee) / px[c]; costs += a * fee; cb[c] += a; } }
+    const mv = c => sh[c] * px[c];
+    const W = codes.reduce((s, c) => s + mv(c), 0), CB = codes.reduce((s, c) => s + cb[c], 0);
+    const T = W + cash - put, U = W - CB;
+    if (T > pkT) pkT = T; if (pkT - T > gbT) { gbT = pkT - T; gbTp = pkT > 0 ? gbT / pkT : 0; }
+    if (U > pkU) pkU = U; if (pkU - U > gbU) { gbU = pkU - U; gbUp = pkU > 0 ? gbU / pkU : 0; }
+    if (rule === 'asset' || rule === 'both') for (const c of codes) { if (bond(c) || sh[c] <= 0 || cb[c] <= 0) continue;
+      const g = mv(c) / cb[c] - 1, L = Math.max(Math.floor(g / aStep), 0);
+      if (eff[c] > 0 && g < (eff[c] - 1) * aStep) eff[c] = L;
+      if (L >= 1 && L > eff[c] && i - lastSell[c] >= gap) { pend.push([c, aFrac, `單檔+${Math.round(g * 100)}%`]); eff[c] = L; } }
+    if (rule === 'port' || rule === 'both') { const g = CB > 0 ? U / CB : 0, L = Math.max(Math.floor(g / step), 0);
+      if (pEff > 0 && g < (pEff - 1) * step) pEff = L;
+      if (L >= 1 && L > pEff && i - pLast >= (rule === 'both' ? gap : 0)) { const top = codes.filter(c => !bond(c) && sh[c] > 0 && mv(c) > cb[c]).sort((a, b) => (mv(b) - cb[b]) - (mv(a) - cb[a]))[0];
+        if (top && !pend.find(p => p[0] === top)) pend.push([top, frac, `整體+${Math.round(g * 100)}%`]); pEff = L; pLast = i; } }
+  }
+  const last = dates[dates.length - 1]; const W = codes.reduce((s, c) => s + sh[c] * series[c].m.get(last), 0);
+  const yrs = (new Date(last) - new Date(dates[0])) / 3.156e10;
+  return { from: dates[0], to: last, put: Math.round(put), W: Math.round(W), cash: Math.round(cash), total: Math.round(W + cash), prinOut: Math.round(prinOut), realized: Math.round(realized), costs: Math.round(costs), nSell, perYear: +(nSell / yrs).toFixed(1),
+    gbTotal: Math.round(gbT), gbTotalPct: +(gbTp * 100).toFixed(0), gbBook: Math.round(gbU), gbBookPct: +(gbUp * 100).toFixed(0), ev: ev.slice(-12) };
+}
