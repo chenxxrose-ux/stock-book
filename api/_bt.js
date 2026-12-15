@@ -16,7 +16,7 @@ function vol(a, i, n = 252) { if (i < n) return null; let s = 0, s2 = 0; for (le
 export function sim(d, p, cfg) {
   const { monthly = 4000, fee = 0.001425, tax = 0.001, cashRate = 0.015, rule = { type: 'hold' }, reentry = 'trend', cool = 60, frac = 1 / 3 } = cfg;
   const i0 = Math.max(cfg.i0 || 0, 0), i1 = Math.min(cfg.i1 ?? p.length - 1, p.length - 1);
-  let sh = 0, cost = 0, cash = 0, put = 0, peakW = 0, mdd = 0, last = -1e9, peakProfit = 0, costs = 0, nSell = 0, nBuyBack = 0, tpLvl = 0, pend = 0, pendLeft = 0;
+  let pkP = 0, gb = 0, gbPct = 0, sh = 0, cost = 0, cash = 0, put = 0, peakW = 0, mdd = 0, last = -1e9, peakProfit = 0, costs = 0, nSell = 0, nBuyBack = 0, tpLvl = 0, pend = 0, pendLeft = 0;
   const ev = []; let mon = null;
   const hi = []; // rolling 252 high
   for (let i = i0; i <= i1; i++) {
@@ -27,6 +27,7 @@ export function sim(d, p, cfg) {
       if (pendLeft > 0 && cash > 0) { const amt = Math.min(cash, pend); const f2 = amt * fee; sh += (amt - f2) / px; cost += amt; cash -= amt; costs += f2; pendLeft--; nBuyBack++; } }
     const mv = sh * px, upl = mv - cost; const W = mv + cash;
     if (W > peakW) peakW = W; const dd = peakW ? (W - peakW) / peakW : 0; if (dd < mdd) mdd = dd;
+    { const P = W - put; if (P > pkP) pkP = P; if (pkP - P > gb) { gb = pkP - P; gbPct = pkP > 0 ? (pkP - P) / pkP : 0 } }
     let h = px; for (let j = Math.max(i0, i - 251); j <= i; j++) if (p[j] > h) h = p[j];
     const m240 = ma(p, i, 240), m60 = ma(p, i, 60), v = vol(p, i) || 0.2;
     if (upl > peakProfit) peakProfit = upl;
@@ -47,7 +48,7 @@ export function sim(d, p, cfg) {
     }
   }
   const W = sh * p[i1] + cash;
-  return { from: d[i0], to: d[i1], put: Math.round(put), W: Math.round(W), mdd: +(mdd * 100).toFixed(1), nSell, nBuyBack, costs: Math.round(costs), cashEnd: Math.round(cash), ev: ev.slice(-12) };
+  return { from: d[i0], to: d[i1], put: Math.round(put), W: Math.round(W), giveback: Math.round(gb), gbPct: +(gbPct * 100).toFixed(0), mdd: +(mdd * 100).toFixed(1), nSell, nBuyBack, costs: Math.round(costs), cashEnd: Math.round(cash), ev: ev.slice(-12) };
 }
 export const RULES = {
   hold: { type: 'hold' },
@@ -61,7 +62,7 @@ export const RULES = {
 export function study(code, d, c, divs, opt = {}) {
   const p = totalReturn(d, c, divs); const n = p.length;
   const tax = opt.tax ?? 0.001;
-  const run = (i0, i1) => { const o = {}; for (const [k, r] of Object.entries(RULES)) for (const re of (k === 'hold' ? ['-'] : ['trend', 'cash'])) o[k + (re === '-' ? '' : '/' + re)] = sim(d, p, { rule: r, reentry: re === '-' ? 'cash' : re, tax, i0, i1 }); return o; };
+  const run = (i0, i1) => { const o = {}; for (const [k, r] of Object.entries(RULES)) for (const re of (k === 'hold' ? ['-'] : ['trend', 'dca', 'cash'])) o[k + (re === '-' ? '' : '/' + re)] = sim(d, p, { rule: r, reentry: re === '-' ? 'cash' : re, tax, i0, i1 }); return o; };
   const half = Math.floor(n / 2);
   const res = { code, n, from: d[0], to: d[n - 1], vol: +(vol(p, n - 1, Math.min(n - 2, 252 * 5)) * 100).toFixed(1), full: run(0, n - 1), h1: run(0, half), h2: run(half, n - 1) };
   // 年度最大回撤（含息價格）
@@ -70,19 +71,25 @@ export function study(code, d, c, divs, opt = {}) {
 }
 // 組合再平衡回測：每月照定期定額金額買入；band>0 時，任一檔比重超過目標 band 個百分點就賣出超出部分，錢平均補到低於目標的標的。
 export function portfolio(series, target, monthlyAmt, opt = {}) {
-  const { band = 0, fee = 0.001425, taxOf = () => 0.001 } = opt;
+  const { band = 0, fee = 0.001425, taxOf = () => 0.001, lock = 0, park = '00865B', step = 0.15, lf = 0.2 } = opt;
+  let lvl = 1, pkP = 0, gb = 0, gbPct = 0, locked = 0; const cb = {};
   const codes = Object.keys(series); const dates = series[codes[0]].d.filter(x => codes.every(c => series[c].m.has(x)));
   const sh = Object.fromEntries(codes.map(c => [c, 0])); let put = 0, costs = 0, mon = null, peak = 0, mdd = 0, nSell = 0; const T = Object.values(target).reduce((a, b) => a + b, 0);
   for (const d of dates) {
     const px = Object.fromEntries(codes.map(c => [c, series[c].m.get(d)]));
     if (d.slice(0, 7) !== mon) { mon = d.slice(0, 7);
-      for (const c of codes) { const a = monthlyAmt[c] || 0; put += a; sh[c] += a * (1 - fee) / px[c]; costs += a * fee; }
+      for (const c of codes) { const a = monthlyAmt[c] || 0; put += a; sh[c] += a * (1 - fee) / px[c]; costs += a * fee; cb[c] = (cb[c] || 0) + a; }
+      if (lock) { const W0 = codes.reduce((s, c) => s + sh[c] * px[c], 0), g = (W0 - put) / put;
+        if (g >= lvl * step) { const eq = codes.filter(c => c !== park && sh[c] > 0).sort((a, b) => (sh[b] * px[b] - cb[b]) - (sh[a] * px[a] - cb[a]))[0];
+          if (eq && sh[eq] * px[eq] > cb[eq]) { const q = sh[eq] * lf, amt = q * px[eq], f = amt * (fee + taxOf(eq)); locked += amt - f - cb[eq] * lf; cb[eq] *= 1 - lf; sh[eq] -= q; sh[park] += (amt - f) * (1 - fee) / px[park]; cb[park] = (cb[park] || 0) + amt - f; costs += f + (amt - f) * fee; nSell++; lvl++; } }
+        else if (lvl > 1 && g < (lvl - 2) * step) lvl = Math.max(1, lvl - 1); }
       if (band > 0) { const W = codes.reduce((s, c) => s + sh[c] * px[c], 0); let free = 0;
         for (const c of codes) { const w = sh[c] * px[c] / W, t = target[c] / T; if (w > t + band) { const amt = (w - t) * W; const f = amt * (fee + taxOf(c)); sh[c] -= amt / px[c]; free += amt - f; costs += f; nSell++; } }
         if (free > 0) { const under = codes.filter(c => sh[c] * px[c] / W < target[c] / T); const tot = under.reduce((s, c) => s + (target[c] / T * W - sh[c] * px[c]), 0);
           for (const c of under) { const a = free * (target[c] / T * W - sh[c] * px[c]) / tot; sh[c] += a * (1 - fee) / px[c]; costs += a * fee; } } } }
     const W = codes.reduce((s, c) => s + sh[c] * px[c], 0); if (W > peak) peak = W; const dd = (W - peak) / peak; if (dd < mdd) mdd = dd;
+    { const P = W - put; if (P > pkP) pkP = P; if (pkP - P > gb) { gb = pkP - P; gbPct = pkP > 0 ? gb / pkP : 0 } }
   }
   const last = dates[dates.length - 1]; const W = codes.reduce((s, c) => s + sh[c] * series[c].m.get(last), 0);
-  return { from: dates[0], to: last, put: Math.round(put), W: Math.round(W), mdd: +(mdd * 100).toFixed(1), nSell, costs: Math.round(costs) };
+  return { from: dates[0], to: last, put: Math.round(put), W: Math.round(W), giveback: Math.round(gb), gbPct: +(gbPct * 100).toFixed(0), locked: Math.round(locked), mdd: +(mdd * 100).toFixed(1), nSell, costs: Math.round(costs), w: Object.fromEntries(codes.map(c => [c, +(sh[c] * series[c].m.get(last) / W * 100).toFixed(1)])) };
 }
