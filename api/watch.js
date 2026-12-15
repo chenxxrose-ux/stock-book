@@ -97,7 +97,7 @@ export default async function handler(req, res) {
     }
     // 智慧停利（B-10 遞進式：首次 +25% 賣 10%，之後股價比上一門檻再漲 25% 且仍獲利才再賣 10%；賣出的錢領現金）：行情必須是今天、30 分鐘內的成交價才計算，避免休市或延遲資料發出錯誤指令
     let prot = null, protNote = '';
-    const fresh = q => q && q.qtime && new Date(new Date(q.qtime).getTime() + 8 * 3600e3).toISOString().slice(0, 10) === today && Date.now() - new Date(q.qtime) < 30 * 6e4;
+    const fresh = q => { const at = q && q.qtime ? Date.parse(q.qtime) : NaN, age = Date.now() - at; return Number.isFinite(at) && age >= 0 && age < 30 * 6e4 && new Date(at + 8 * 3600e3).toISOString().slice(0, 10) === today && Number.isFinite(Number(q.px)) && Number(q.px) > 0; };
     if (hold.length) {
       const bad = hold.filter(c => !fresh(QM[c]));
       if (bad.length) protNote = `停利檢查略過：${bad.join('、')} 沒有今天 30 分鐘內的成交價（可能休市、延遲或抓取失敗）`;
@@ -106,6 +106,18 @@ export default async function handler(req, res) {
         const f = n => fmt(n), D8 = s => String(s).replace(/-/g, '/');
         const nt = ((prot && prot.new_tp) || []).map(t => t.plan).sort((a, b) => b.realized - a.realized);
         nt.forEach((pl, k) => { const q = QM[pl.code];
+          // 不明確的確認結果仍可提醒使用者查看，但不得直接提供掛單指令。
+          const at = typeof pl.chk_at === 'string' ? Date.parse(pl.chk_at) : NaN, age = Date.now() - at;
+          const h = (W.holdings || []).find(x => x.code === pl.code);
+          const positive = v => (typeof v === 'number' || typeof v === 'string' && v.trim() !== '') && Number.isFinite(Number(v)) && Number(v) > 0;
+          const confirmed = pl.chk_ok === true && Number.isFinite(at) && age >= 0 && age <= 35 * 6e4 &&
+            new Date(at + 8 * 3600e3).toISOString().slice(0, 10) === today && hm >= 545 && hm < 810 &&
+            /^\d{4}-\d{2}-\d{2}$/.test(String(pl.review_by || '')) && Number.isFinite(Date.parse(pl.review_by)) && pl.review_by >= today &&
+            fresh(q) && [pl.chk_px, pl.trig_px, pl.limit_px, pl.avg_cost, pl.shares].every(positive) &&
+            Number(pl.chk_px) >= Number(pl.trig_px) && Number(pl.chk_px) > Number(pl.avg_cost) &&
+            h && positive(h.shares) && positive(h.cost) && Number.isInteger(Number(pl.shares)) && Number(pl.shares) <= Number(h.shares) &&
+            Number(pl.chk_px) * Number(h.shares) > Number(h.cost) && Number(q.px) >= Number(pl.trig_px) && Number(q.px) * Number(h.shares) > Number(h.cost);
+          if (!confirmed) { S2(pl.code, 'protect', 'alert', `停利檢視：${pl.name}（${pl.code}）有新的停利紀錄，但有效行情或確認結果尚未完整。暫時不要下單。請等網站獲利保護顯示「建議賣出」後再操作。`); return; }
           const why = pl.kind === 'next' ? `股價比上一次停利價（換算除權息、分割後約 ${Number(pl.anchor_px).toFixed(2)} 元）又漲了 25% 以上，而且現在還是賺錢` : `帳面獲利第一次到 +25%（平均成本 ${Number(pl.avg_cost).toFixed(2)} 元，現在 ${Number(pl.ref_px).toFixed(2)} 元）`;
           S2(pl.code, 'protect', 'alert', `停利提醒${nt.length > 1 ? `（第 ${k + 1} 優先）` : ''}：今天建議賣 ${pl.name}（${pl.code}）一小部分。要做的事：券商 App 選「${Number(pl.shares) < 1000 ? '零股' : '整股'}」→「賣出」→「限價」，賣 ${pl.shares} 股（你有 ${pl.hold_shares} 股），價格填 ${Number(pl.limit_px).toFixed(2)} 元（不保證成交），現在到今天 13:30 收盤前掛單。預估拿回 ${f(pl.cash_back)}（賣出 ${f(pl.amount)} − 手續費 ${f(pl.fee)} − 證交稅 ${f(pl.tax)}；其中收回成本 ${f(pl.principal_back)}、真正賺到 ${f(pl.realized)}），實際以券商成交回報為準。為什麼：${why}${pl.reissue ? '（上次沒成交，用最新價格重新提醒）' : ''}，先把一小部分獲利換成現金，不是預測會跌。要注意：今天沒成交不用追價，下一個交易日要等網站用新行情重新確認、顯示「建議賣出」才再掛，確認前不要照這則舊建議掛單；${D8(pl.review_by)} 會用最新價格再提醒一次，股價跌回 ${Number(pl.trig_px).toFixed(2)} 元以下就這次不賣。賣完還剩 ${pl.remaining} 股，定期定額照扣；拿回的錢直接領出來用。下一次股價大約到 ${Number(pl.next_px).toFixed(2)} 元才會再提醒。成交後到網站按「券商成交後，記錄賣出」登記；網站不會替你下單。價格是盤中 ${when(q)}。`); });
         const ar = prot && prot.amt_review;

@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121516">
+<meta name="build" content="2026121517">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -415,13 +415,16 @@ function advState0(a,M){M=M||(CC&&CC.M)||{};const p=a.payload||{},m=M[a.code],no
     if(B.cls==='bad')return mk('void',B.why,'',x);
     if(B.st.includes('建議重新研究中'))return mk('redo',B.why,'',x);
     const nx=B.nx;if(!nx)return mk('none','','',x);
+    if(!(N(nx.px)>0)||!(N(nx.sh)>0)||!Number.isInteger(N(nx.sh)))return mk('redo','這批價格或股數無效，先不要下單。','',x);
+    if(!(now>0))return mk('redo','這檔沒有最新收盤價，先不要照方案買。','',x);
     if(nx.when){const W=absWhen(nx.when,a.created);
       if(W.end&&today>W.end&&Math.round((new Date(today)-new Date(W.end))/864e5)>7)return mk('redo',`${NUM[nx.i]}原訂 ${W.label} 執行，已超過一週沒有執行，原本的時間與價格可能不適用，等 AI 重新評估。`,'',x);
       if(W.start&&today<W.start)return mk('none',`${NUM[nx.i]}預計 ${W.label}，時間還沒到。`,B.next,x);
       // 日期到了不等於價格符合：仍要最新收盤 ≤ 該批限價才算符合；沒有行情就不判斷
       if(now==null)return mk('redo',`${NUM[nx.i]}預定時間（${W.label}）已到，但這檔沒有最新收盤價，無法確認價格，先不要照方案買。`,'',x);
       if(now<=nx.px)return mk('go','',B.next,x);
-      return mk('price',`${NUM[nx.i]}預定時間（${W.label}）已到，但最新收盤 ${pxf(a.code,now)} 元高於這批限價 ${pxf(a.code,nx.px)} 元，價格還沒符合。${PERS()?`原方案是用限價單買：可以用 ${pxf(a.code,nx.px)} 元掛單等待（不保證成交），這不等於價格已符合。`:'個人投資條件還沒確認，先不要掛單。'}`,B.next,{...x,wait:PERS()})}
+      const allow=PERS()&&p.batches?.[nx.i]?.allow_early_limit===true;
+      return mk('price',`${NUM[nx.i]}預定時間（${W.label}）已到，但最新收盤 ${pxf(a.code,now)} 元高於這批限價 ${pxf(a.code,nx.px)} 元。${allow?`原方案明確允許提前掛限價單，可用 ${pxf(a.code,nx.px)} 元掛單等待（不保證成交，價格仍未符合）。`:'價格還沒到，先不要下單。'}`,allow?B.next:'',{...x,wait:allow})}
     if(now==null)return mk('redo',`這檔沒有最新收盤價，無法確認是否到 ${pxf(a.code,nx.px)} 元，先不要照方案買。`,'',x);
     if(now<=nx.px)return mk('go','',B.next,x);
     return mk('price','',B.next,x)}
@@ -447,9 +450,9 @@ function buyCard(a,M,noHead){const S=advState(a,M);if(!['void','redo'].includes(
 // 本次操作卡：新手只看這一塊就能下單。只講「下一批」這一次，其餘批次與原始研究金額收在下方
 function opBox(a,M,P,B,S,X){const p=a.payload||{},pl=p.plain||{},nx=B.nx;if(!nx)return '';
   const px=S.last.px,lim=pxf(a.code,nx.px),RC=recheck(a),W=nx.when?absWhen(nx.when,a.created):null;
-  const go=S.k==='go',wait=S.k==='price',later=S.k==='none'&&W,ref=go&&!PERS();
-  const yes=ref?`<b>價格符合研究條件，${NUM[nx.i]}可以研究</b>（個人條件還沒設定，下面是參考試算，不是買進指令）`:go?`<b>可以考慮買${NUM[nx.i]}</b>（買不買由你決定）`:wait?`<b>先不要買</b>，等股價到 ${lim} 元以下`:later?`<b>先不要買</b>，${esc(W.label)}才到時間`:`<b>先不要買</b>`;
-  const when=nx.when?`${esc(W.label)}；到時先回來確認這裡仍顯示「${goL()}」`
+  const go=S.k==='go',wait=S.k==='price',early=wait&&S.wait===true,later=S.k==='none'&&W,ref=!PERS();
+  const yes=go&&ref?`<b>價格符合研究條件，${NUM[nx.i]}可以研究</b>（個人條件還沒設定，下面是參考試算，不是買進指令）`:go?`<b>可以考慮買${NUM[nx.i]}</b>（買不買由你決定）`:early?`<b>可以掛限價單等待</b>，價格尚未到 ${lim} 元`:wait?`<b>價格還沒到，先不要下單</b>，等股價到 ${lim} 元以下`:later?`<b>先不要買</b>，${esc(W.label)}才到時間`:`<b>先不要買</b>`;
+  const when=early?`原方案允許用 ${lim} 元掛限價單等待；不保證成交，不要追價。`:nx.when?`${esc(W.label)}；到時先回來確認這裡仍顯示「${goL()}」`
     :go?`${(()=>{const n=tw(Date.now()),m=n.getUTCHours()*60+n.getUTCMinutes();return n.getUTCDay()>0&&n.getUTCDay()<6&&m<13*60+30?'今天 13:30 收盤前，或下一個交易日 9:00–13:30':'下一個交易日 9:00–13:30'})()}，在券商掛限價單；股價高於 ${lim} 元時不會成交，不用追高`
     :`股價跌到 ${lim} 元以下、而且這裡變成「${goL()}」時${px!=null&&nx.px?`（最新收盤 ${pxf(a.code,px)}，還要再跌 ${((px/nx.px-1)*100).toFixed(1)}%）`:''}`;
   const dont=[`這裡顯示「暫時不要下單」「原建議已失效」「研究已過期」「持股異動，待重新分析」或「資料未更新，暫停使用」`,RC.px?`收盤跌破 ${pxf(a.code,RC.px)} 元（重新評估線）`:'',isSwing(a)&&p.stop?`跌破停損價 ${pxf(a.code,p.stop.px)} 元`:'',first(p.invalidation||'')].filter(Boolean);
@@ -619,7 +622,7 @@ const upPct=(nx,px)=>Math.max(0,(N(nx)/N(px)-1)*100).toFixed(1);
 const tpNote=r=>/不到 5%/.test(r.note||'')&&r.next_px&&N(r.px)>0?`還要漲 ${upPct(r.next_px,r.px)}% 才到下一個停利價 ${Number(r.next_px).toFixed(2)} 元（已到停利價的 95% 以上，所以標「接近停利」）`:String(r.note||'');
 // 已實現損益五種情況：沒賣過／賺／虧／剛好 0／有賣出但缺成本資料
 const SELLT=()=>(D.trades||[]).filter(t=>!t.void&&t.side==='sell');
-const realTxt=v=>{const S=SELLT();if(!S.length)return '<span class="mute">還沒有賣出過</span>';if(S.some(t=>t.realized==null))return '<span class="wn">資料不足：有賣出紀錄缺少成本，暫時無法計算</span>';v=Math.round(N(v)||0);return v>0?`賺 ${sgn(v)}`:v<0?`虧 ${sgn(v)}`:'不賺不賠（NT$0）'};
+const realTxt=v=>{const S=SELLT();if(!S.length)return '<span class="mute">還沒有賣出過</span>';if(S.some(t=>t.realized==null))return '<span class="wn">資料不足：有賣出紀錄缺少成本，暫時無法計算</span>';if(N(v)==null)return '<span class="wn">資料不足：暫時無法確認已實現損益</span>';v=Math.round(N(v));return v>0?`賺 ${sgn(v)}`:v<0?`虧 ${sgn(v)}`:'不賺不賠（NT$0）'};
 const pTag=t=>`<span class="tag ${PST[t]||'s-none'}">${t==='分批減碼'?'先賣一部分':t==='觀察停利'?'接近停利':t==='續抱'?'繼續持有':esc(t)}</span>`;
 // 停利建議：發出提醒≠已完成；狀態依建議發出後記錄的賣出交易判斷（待執行／部分成交／已成交／未成交／略過／已失效）
 const TPC={'待執行':'s-redo','未成交':'s-price','部分成交':'s-watch','已成交':'s-go','略過':'s-none','已失效':'s-void'};
@@ -630,13 +633,19 @@ function protNow(C){const P=D.protect;if(!P)return null;
   return {...P,act:live,sell:live.filter(t=>t.ok),hold:live.filter(t=>!t.ok)}}
 // 停利建議是否仍可照著下單：要同時符合「還沒到期」「今天已用有效行情重新確認」「確認時仍在停利價以上且仍獲利」「盤中確認在 35 分鐘內」。
 // 建立日期是今天不代表仍有效；資料庫每次用有效行情檢查都會寫入 chk_at／chk_px／chk_ok，行情抓取失敗或過期時不會更新，這裡就會判定為暫時不要下單。
-function tpValid(t){const pl=t.plan||{},n=tw(Date.now()),m=n.getUTCHours()*60+n.getUTCMinutes(),wd=n.getUTCDay()>0&&n.getUTCDay()<6;
-  if(!['待執行','部分成交'].includes(t.state)||String(pl.review_by)<today)return [false,`這份建議已在 ${md(pl.review_by)} 到期，系統會用最新價格重新評估`];
-  if(!wd)return [false,'今天不是交易日，下一個交易日 9:05 後網站會用新行情重新確認'];
-  if(m>=13*60+30)return [false,'今天 13:30 已收盤，下一個交易日 9:05 後網站會用新行情重新確認'];
-  if(!pl.chk_at||tw(pl.chk_at).toISOString().slice(0,10)!==today)return [false,'今天的新行情還沒重新確認這份建議（交易日 9:05 起每 20 分鐘確認一次）'];
-  if(pl.chk_ok===false)return [false,`最近一次確認（${dt(pl.chk_at).slice(11)}）股價 ${Number(pl.chk_px).toFixed(2)} 元，已跌回停利價 ${Number(pl.trig_px).toFixed(2)} 元以下`];
-  if(wd&&m>=9*60&&m<13*60+30&&Date.now()-new Date(pl.chk_at)>35*6e4)return [false,`最近一次確認是 ${dt(pl.chk_at).slice(11)}，已超過 30 分鐘，盤中行情可能已經變動`];
+function tpValid(t){const pl=t.plan||{},now=Date.now(),n=tw(now),m=n.getUTCHours()*60+n.getUTCMinutes(),wd=n.getUTCDay()>0&&n.getUTCDay()<6,day=n.toISOString().slice(0,10);
+  const fail=why=>[false,why];
+  if(!['待執行','部分成交'].includes(t.state)||!/^\d{4}-\d{2}-\d{2}$/.test(String(pl.review_by||''))||!Number.isFinite(Date.parse(pl.review_by))||pl.review_by<day)return fail('建議已到期或有效期限不明，等待重新確認');
+  if(!wd||m<9*60+5||m>=13*60+30)return fail('目前不是可操作的交易時段，交易日 9:05 後等待網站重新確認');
+  const at=typeof pl.chk_at==='string'?Date.parse(pl.chk_at):NaN;
+  if(!Number.isFinite(at)||at>now||tw(at).toISOString().slice(0,10)!==day||now-at>35*6e4)return fail('今天尚未取得有效且 35 分鐘內的確認，暫時不要下單');
+  if(pl.chk_ok!==true)return fail(pl.chk_ok===false?'最近一次確認未通過，暫時不要下單':'缺少明確的確認成功結果，暫時不要下單');
+  const positive=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))&&Number(v)>0;
+  if(![pl.chk_px,pl.trig_px,pl.limit_px,pl.avg_cost].every(positive))return fail('確認價格、停利門檻或成本資料不足，暫時不要下單');
+  if(Number(pl.chk_px)<Number(pl.trig_px)||Number(pl.chk_px)<=Number(pl.avg_cost))return fail('確認價格尚未達停利門檻，或目前已不再獲利');
+  const rem=t.state==='部分成交'?t.rem:pl.shares;
+  const h=(D.holdings||[]).find(h=>h.code===(t.code||pl.code));
+  if(!positive(rem)||!Number.isInteger(Number(rem))||!h||!positive(h.shares)||!positive(h.cost)||Number(rem)>Number(h.shares)||Number(pl.chk_px)*Number(h.shares)<=Number(h.cost))return fail('剩餘股數或目前持股成本無法確認，暫時不要下單');
   return [true,''];}
 // 今天要做什麼：依用途分三行（原有持股／定期定額／新股票研究），各自結論，避免「繼續持有」和「可以買」看起來互相矛盾
 // 今天要做什麼：總結和三行用同一組狀態產生，不會上下矛盾；每一檔各講各的狀態，不把某一檔的等待套到別檔
@@ -747,7 +756,7 @@ function protCard(C){
    <details class="chg"><summary class="more">獲利紀錄、每一檔停利價與規則 ${ic('chev','c')}</summary>${head}${P.act.length?(act.split('<!--rv-->')[1]||''):act}
    <p class="sm" style="margin-top:12px"><b>每一檔的停利價</b></p><div class="list" style="margin-top:8px">${rows}</div>
    ${hist?`<p class="sm" style="margin-top:12px"><b>停利紀錄</b></p><div class="list">${hist}</div>`:''}
-   <p>規則（每漲一段，就賣掉一小部分；正式名稱「遞進式停利」）：每一檔第一次帳面獲利到 +${stp}%（用你的實際成本），建議賣<b>當時持股的 ${frc}%</b>。之後股價（換算除權息、分割後）要比上一次停利價<b>再漲 ${pst}%</b>，而且當時還是賺錢，才會再建議賣 ${frc}%。一次跨過好幾級也只賣一次 ${frc}%。定期定額攤低成本不會單獨觸發；同一個停利價只提醒一次，沒成交到期會再提醒一次。<b>適用範圍：</b>你持有的每一檔各自計算、互不影響（不分 ETF 或個股，以後新增的持股也一樣會計算）；代號結尾是 B 的債券 ETF（例如 00865B）不適用。賣出的錢直接領出來，不再投入；定期定額不變，不會自動下單。</p>
+   <p>規則（每漲一段，就賣掉一小部分；正式名稱「遞進式停利」）：每一檔第一次帳面獲利到 +${stp}%（用你的實際成本），建議賣<b>當時持股的 ${frc}%</b>。之後股價（換算除權息、分割後）要比上一次停利價<b>再漲 ${pst}%</b>，而且當時還是賺錢，才會再建議賣 ${frc}%。一次跨過好幾級也只賣一次 ${frc}%。定期定額攤低成本不會單獨觸發；同一個停利價只提醒一次，沒成交到期會再提醒一次。<b>適用範圍：</b>目前已確認的股票型 ETF 各自計算、互不影響；00865B 等債券 ETF 不適用。新增個股或其他商品是否適用，需核對後端規則及你的投資設定後才能確認。賣出的錢直接領出來，不再投入；定期定額不變，不會自動下單。</p>
    <p>另外兩種提醒（都不是賣出指令）：整體帳面獲利第一次到 ${money(N(R.amt_step)||20000)}、${money((N(R.amt_step)||20000)*2)}…時做「獲利檢視」（下一次：${money(N(P.next_amt))}）；整體獲利曾到 ${money(N(R.dd_min)||20000)} 以上、又縮水 ${N(R.dd_pct)||25}% 且超過 ${money(N(R.dd_amt)||5000)} 時發「獲利回吐」提醒，同一波只提醒一次。</p>
    <p>為什麼選這個：回測（你的 5 檔、照你的扣款金額，領出的現金計入）顯示，每次只賣 10% 能把一部分獲利實際領回、讓最大回吐比完全不賣少約四成以上，又能把大部分核心持股留下來；代價是長期總資產比完全不賣少一些。</p>
    ${wd?`<p class="xs mute">提領紀錄：<br>${wd}</p>`:''}
