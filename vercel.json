@@ -17,6 +17,9 @@
   },
   "api/hist.js": {
    "maxDuration": 120
+  },
+  "api/bt.js": {
+   "maxDuration": 300
   }
  },
  "headers": [
