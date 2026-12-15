@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121503">
+<meta name="build" content="2026121504">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
@@ -625,7 +625,7 @@ function protCard(C){
   if(P.act.length)act=P.act.map((t,k)=>tpBox(t,k,P.act.length)).join('');
   else act=`<div class="bs ${st==='觀察停利'?'s-watch':'s-none'}">${pTag(st)}<p>現在不用賣。每一檔帳面獲利到 +${stp}%、+${stp*2}%…才會建議賣當時持股的 ${frc}%。</p></div>`;
   if(P.review){const rv=P.review,w=(rv.contrib||[]).filter(x=>N(x.change)<0).slice(0,2);
-    act+=`<div class="bs s-watch" style="margin-top:10px"><span class="tag s-watch">獲利回吐</span><p style="margin-top:6px">整體獲利最多曾到 ${money(N(rv.peak))}（${md(rv.peak_d)}），現在約 ${money(N(rv.now))}，少賺了 ${money(N(rv.giveback))}（${rv.giveback_pct}%）${w.length?`，主要是 ${w.map(x=>`${esc(x.name)} 少 ${money(-N(x.change))}`).join('、')}`:''}。</p><p class="sm">這不是賣出指令：下跌本身不是賣的理由，單檔到停利門檻才會建議賣。下一步：看下面每一檔的狀況；定期定額照常。${rv.baseline?'（這一波回吐在功能上線前就發生了，所以沒有另外推播。）':''}</p></div>`}
+    act+=`<div class="bs s-watch" style="margin-top:10px"><span class="tag s-watch">獲利回吐</span><p style="margin-top:6px">整體獲利最多曾到 ${money(N(rv.peak))}（${md(rv.peak_d)}），現在約 ${money(N(rv.now))}，少賺了 ${money(N(rv.giveback))}（${rv.giveback_pct}%）${w.length?`，主要是 ${w.map(x=>`${esc(x.name)} 少 ${money(-N(x.change))}`).join('、')}`:''}。</p><p class="sm">這不是賣出指令：下跌本身不是賣的理由，單檔到停利門檻才會建議賣。下一步：看下面每一檔的狀況；定期定額照常。${rv.baseline||((D.protect_log||[]).some(l=>l.code==='_dd'&&l.src==='上線基準')&&!(D.protect_log||[]).some(l=>l.code==='_dd'&&l.src!=='上線基準'))?'（這一波回吐在功能上線前就發生了，所以沒有另外推播。）':''}</p></div>`}
   const rows=(P.rows||[]).map(r=>`<div class="row"><div class="rt"><b>${esc(r.name)} <span class="mute sm">${esc(r.code)}</span></b>${r.status==='債券不停利'?'<span class="tag s-none">債券不停利</span>':pTag(r.status)}</div><div class="rm n"><span>現在 ${sgn(N(r.upl))}（${N(r.pct)>=0?'+':''}${Number(r.pct).toFixed(1)}%）${r.next_px?`・到 ${r.next_px} 元（+${r.next_pct}%）提醒`:''}</span><span>占 ${r.weight}%</span></div>${r.note?`<p class="xs mute" style="margin:4px 0 0">${esc(r.note)}</p>`:''}</div>`).join('');
   const hist=(P.tps||[]).filter(t=>!P.act.includes(t)).slice(0,6).map(t=>`<div class="row"><div class="rt"><span class="sm">${md(t.d)} ${esc(t.plan.name)} +${t.plan.level_pct}% 賣 ${N(t.plan.shares).toLocaleString()} 股</span><span class="tag ${TPC[t.state]||'s-none'}">${esc(t.state)}</span></div>${t.note?`<p class="xs mute" style="margin:4px 0 0">${esc(t.note)}</p>`:''}</div>`).join('');
   const nm=c=>((P.rows||[]).find(r=>r.code===c)||{}).name||c;
