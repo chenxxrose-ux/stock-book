@@ -8,6 +8,9 @@ export default async function handler(req, res) {
   res.setHeader('content-type', 'text/html; charset=utf-8'); res.setHeader('cache-control', 'no-store');
   if (!r.ok) return res.status(403).send('<!doctype html><meta charset=utf-8><p>此頁目前需要密碼，請到首頁登入。</p>');
   const D = await r.json(); const M = D.market || {};
+  // 候選清單另外讀（sb_read 不再帶這份大資料）；讀不到就顯示讀取失敗，不當成沒有候選
+  let candErr = false;
+  if (!D.candidates) { try { const c = await fetch(SB_URL + 'sb_cands', { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'content-type': 'application/json' }, body: JSON.stringify({ p_pin: '' }) }); if (c.ok) D.candidates = (await c.json())?.candidates || []; else candErr = true } catch { candErr = true } }
   const H = D.holdings || [];
   const val = h => M[h.code]?.close ? h.shares * M[h.code].close : 0; // 缺價不用成本代替
   const mv = H.reduce((s, h) => s + val(h), 0), cost = H.reduce((s, h) => s + Number(h.cost), 0);
@@ -28,7 +31,7 @@ ${H.map(h => { const m = M[h.code] || {}; return `<tr><td>${esc(h.code)}</td><td
 <h2>規則訊號（伺服器規則，不是 AI 建議）</h2><ul>${(D.signals || []).filter(s => s.level !== 'void').slice(0, 10).map(s => `<li>${esc(s.date)} ${esc(s.text)}</li>`).join('') || '<li>無</li>'}</ul>
 <h2>各檔最新 AI 建議</h2>${cur.map(a => `<h3>${esc(CAT[a.cat] || a.cat)}：${esc(a.name)} ${esc(a.code)}（${tw(a.created)}，建議時價 ${a.price_at ?? '—'}，有效至 ${esc(a.valid_until || '—')}）</h3><ul>${kv(a.payload)}</ul>`).join('') || '<p>尚無。</p>'}
 <h2>本週投資策略</h2>${wk ? `<p><b>${esc(wk.payload.headline || '')}</b>（${tw(wk.created)}）</p><ul>${(wk.payload.points || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p>第一份週檢討在週日。</p>'}
-<h2>規則篩選候選（未經 AI 分析，不是建議）</h2><ul>${(D.candidates || []).map(c => `<li>[${esc(c.model)}] ${esc(c.code)} ${esc(c.name)}：${esc(Object.entries(c.metrics || {}).map(([k, v]) => k + ' ' + v).join('、'))}</li>`).join('') || '<li>無</li>'}</ul>
+<h2>規則篩選候選（未經 AI 分析，不是建議）</h2><ul>${candErr ? '<li>候選清單暫時讀取失敗</li>' : ''}${(D.candidates || []).map(c => `<li>[${esc(c.model)}] ${esc(c.code)} ${esc(c.name)}：${esc(Object.entries(c.metrics || {}).map(([k, v]) => k + ' ' + v).join('、'))}</li>`).join('') || '<li>無</li>'}</ul>
 <h2>排程紀錄</h2><ul>${(D.runs || []).map(r => `<li>${tw(r.at)} ${esc(r.job)} ${r.ok ? '成功' : '失敗'}：${esc(r.note)}</li>`).join('')}</ul>
 <p>資料來源：證交所、櫃買中心、FinMind；AI 分析由 Claude 排程產生。非專業投資建議。</p></body></html>`;
   res.status(200).send(html);

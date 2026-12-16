@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121518">
+<meta name="build" content="2026121519">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -900,12 +900,17 @@ function auditBox(c){
   const vH=v?(v.ok?`<p class="sm" style="margin-top:8px"><b>程式估值（${esc(v.method||'本益比')}）</b>：合理價 ${v.fair_lo}～${v.fair_hi}，中間值 ${v.fair_mid}；買進價 ${v.buy_below} 以下（含安全邊際）${v.zone?`・現在 ${esc(v.zone)}`:''}</p><ul class="fl">${(v.note||[]).map(t=>`<li class="xs">${gl(t)}</li>`).join('')}${v.ind_pe?`<li class="xs">同產業（${esc(v.ind||'')}，${v.ind_n} 家）本益比中位數 ${v.ind_pe} 倍；這檔現在 ${v.pe_now??'—'} 倍</li>`:''}</ul>`:`<p class="sm mute" style="margin-top:8px">程式估值：${esc(v.why||'資料不足')}</p>`):'';
   return `${corrH}${a.flags.length?`<ul class="fl">${a.flags.map(f=>{const k=ANOM.find(x=>x[2].test(f.t));return `<li class="${f.sev?'up':'wn'}">${f.sev?'嚴重・':''}${k?`【${k[1]}】`:'【其他提醒】'}${esc(f.t)}</li>`}).join('')}</ul>`:'<p class="sm dn">財報查核沒有發現異常（只代表數字沒問題，不代表值得買）</p>'}<dl class="kv n">${kv.map(([k,x])=>`<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}</dl>${vH}${ckH}<p class="xs mute">查核 ${md(a.date)}・${esc(m.src||'')}・單位 ${esc(m.unit||'元')}</p>`;
 }
+// 原始選股候選資料量大（約 1.3MB），不放在每次開網站的讀取裡；點開「原始選股候選」才另外載入，10 分鐘內重用
+const CANDS={list:null,at:0,busy:false,err:null};
+function candList(){if(D.candidates)return D.candidates;
+  if(!CANDS.busy&&(!CANDS.list||Date.now()-CANDS.at>6e5)&&!CANDS.err){CANDS.busy=true;rpc('sb_cands',{p_pin:pin||''}).then(r=>{CANDS.list=(r&&r.candidates)||[];CANDS.at=Date.now();CANDS.err=null}).catch(e=>{CANDS.err=e.message}).finally(()=>{CANDS.busy=false;if(tab==='opp'&&oppSeg==='cand')render()})}
+  return CANDS.list||[]}
 function pOpp(C){
   const {cur,M}=C;const R=D.research&&D.research.payload||null;const G=R&&R.groups||{};
   const segs=[['ai',PERS()?'有效建議':'價格符合'],['wait','等價格'],['watch','觀察'],['redo','重新評估'],['out','不適合'],['cand','候選'],['queue','待研究']];
   const isW=a=>(a.payload||{}).verdict==='worth_no_cash';const hf=a=>oppH==='all'||STRAT[stratOf(a)][2]===oppH;const cur0=cur;{const cur=cur0.filter(hf);const pr=(x,y)=>(N(x.payload&&x.payload.priority)??99)-(N(y.payload&&y.payload.priority)??99);const cs=cur.filter(a=>BUYS.includes(a.cat)||['wait','watch'].includes(a.cat)).map(a=>[a,advState(a,M)]);const by=ks=>cs.filter(([,S])=>ks.includes(S.k)).map(([a])=>a).sort(pr);
     var L0={ai:by(['go']),wait:by(['price']).concat(cs.filter(([a,S])=>S.k==='none'&&S.B&&S.B.nx).map(([a])=>a)),watch:by(['watch']),redo:by(['redo','void']).concat((C.expired||[]).filter(hf))}}const L={ai:L0.ai,wait:L0.wait,watch:L0.watch,redo:L0.redo,out:[...(G.unfit||[]).map(x=>({...x,k:'不適合我的組合'})),...(G.exclude||[]).map(x=>({...x,k:'排除'}))]};
-  const cands=D.candidates||[];const researched=new Set([...(D.advice||[]).map(a=>a.code),...Object.values(G).flat().map(x=>x.code)]);
+  const cands=oppSeg==='cand'?candList():[];const researched=new Set([...(D.advice||[]).map(a=>a.code),...Object.values(G).flat().map(x=>x.code)]);
   // 同一檔入選多個模型：合併顯示
   const merged=[];const byCode={};for(const c of cands){if(!byCode[c.code]){byCode[c.code]={...c,models:[]};merged.push(byCode[c.code])}byCode[c.code].models.push(c.model);Object.assign(byCode[c.code].metrics,c.metrics)}
   let body;
@@ -922,7 +927,7 @@ function pOpp(C){
     body=`<div class="chips">${[['all','全部'],...Object.entries(MODEL)].map(([k,v])=>`<button data-m="${k}" class="${candModel===k?'on':''}">${v} ${k==='all'?merged.length:merged.filter(c=>c.models.includes(k)).length}</button>`).join('')}</div>
      <p class="xs mute">收盤後全市場篩選，同一檔入選多個模型會合併。異常數據只標記不刪除；ROE 是用淨值比 ÷ 本益比估算，財報 ROE 以查核結果為準。<b>候選不是建議。</b>「財報查核通過」只代表數字沒有問題，不代表值得買；「AI 研究過」只代表 AI 看過，結論請看值得買／等價格／觀察，不代表推薦。</p>
      <p class="xs mute" style="margin-top:6px">共 ${list.length} 檔，依分數高到低排列。</p><div class="list" style="margin-top:8px">${list.length?list.slice(0,candN).map(c=>`<details class="row"><summary><div class="rt"><b>${esc(c.name)} <span class="mute sm">${esc(c.code)}</span></b><span class="n sm">${c.metrics&&c.metrics.close||''}</span></div><div class="rm"><span>${c.models.map(x=>MODEL[x]).join('、')}</span><span>${tag(c)} ${researched.has(c.code)?'<span class="tag ai">AI 研究過</span>':'<span class="tag rule">待 AI 分析</span>'}</span></div><p class="xs mute">${esc(met(c))}</p>${anomLines(c)}</summary>
-       <dl class="kv n">${Object.entries(c.metrics||{}).filter(([k])=>MET[k]&&k!=='close').map(([k,v])=>`<dt>${MET[k]}</dt><dd>${esc(fmtMet(k,v))}</dd>`).join('')}</dl>${auditBox(c)}</details>`).join('')+(list.length>candN?`<button class="more3" data-more>再顯示 ${Math.min(30,list.length-candN)} 檔（還有 ${list.length-candN} 檔）</button>`:''):`<div class="empty">${cands.length?'這個模型今天沒有符合條件的標的。':'還沒有篩選結果；下一次收盤掃描後產生。'}</div>`}</div>`;
+       <dl class="kv n">${Object.entries(c.metrics||{}).filter(([k])=>MET[k]&&k!=='close').map(([k,v])=>`<dt>${MET[k]}</dt><dd>${esc(fmtMet(k,v))}</dd>`).join('')}</dl>${auditBox(c)}</details>`).join('')+(list.length>candN?`<button class="more3" data-more>再顯示 ${Math.min(30,list.length-candN)} 檔（還有 ${list.length-candN} 檔）</button>`:''):`<div class="empty">${CANDS.err?`候選清單載入失敗：${esc(CANDS.err)}。<button class="btn" data-candre style="margin-top:8px">重新載入候選清單</button>`:!CANDS.at&&!D.candidates?'候選清單載入中…':cands.length?'這個模型今天沒有符合條件的標的。':'還沒有篩選結果；下一次收盤掃描後產生。'}</div>`}</div>`;
   }else if(oppSeg==='out'){
     body=`<div class="list" style="margin-top:12px">${L.out.length?L.out.map(x=>`<div class="row"><div class="rt"><b>${esc(x.name)} <span class="mute sm">${esc(x.code)}</span></b><span class="tag">${x.k}</span></div><p class="sm">${esc(x.reason||'')}</p>${x.models?`<p class="xs mute">${esc([].concat(x.models).map(m=>MODEL[m]||m).join('、'))}</p>`:''}</div>`).join(''):`<div class="empty">${R?'這次研究沒有被列為不適合或排除的標的。':'AI 還沒完成全市場研究。'}</div>`}</div>`;
   }else{
@@ -1251,6 +1256,7 @@ function render(){
   document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{oppSeg=b.dataset.seg;ls.set('sb_opp',oppSeg);render()});
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{candModel=b.dataset.m;candN=30;render()});
   document.querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>{const y=scrollY;candN+=30;render();scrollTo(0,y)});
+  document.querySelectorAll('[data-candre]').forEach(b=>b.onclick=()=>{CANDS.err=null;render()});
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{oppH=b.dataset.h;ls.set('sb_oppH',oppH);render()});
   document.querySelectorAll('[data-aseg]').forEach(b=>b.onclick=()=>{aSeg=b.dataset.aseg;sessionStorage.setItem('sb_aseg',aSeg);render();scrollTo(0,0)});
   document.querySelectorAll('#rate [data-r]').forEach(b=>b.onclick=()=>{ls.set('sb_rate',b.dataset.r);render()});
