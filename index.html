@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121519">
+<meta name="build" content="2026121520">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -1245,7 +1245,7 @@ function render(){
   const P={home:pHome,hold:pHold,opp:pOpp,asset:pAsset,set:pSet}[tab];
   let body;try{body=P(C)}catch(err){console.error(err);body=`<header class="top"><h1>${esc((TABS.find(t=>t[0]===tab)||[,''])[1])}</h1></header><div class="pending">${ic('warn')}<div><b>這一頁有資料無法顯示</b><p class="sm">${esc(String(err&&err.message||err))}。其他分頁仍可正常使用；資料沒有被修改。</p><div class="btns"><button class="btn" onclick="load()">重新載入</button></div></div></div>`}
   $('app').innerHTML=(loadErr?`<div class="pending" style="margin-bottom:10px">${ic('warn')}<div class="sm">重新載入失敗（${esc(loadErr)}），下面是上次載入的資料。</div></div>`:'')+body;
-  const badge=C.stale||C.aiFail?0:C.cur.filter(a=>[...SELLS,'pause','adjust'].includes(a.cat)||(BUYS.includes(a.cat)&&advState(a).k==='go')).length;
+  const badge=C.stale||C.aiFail?0:C.cur.filter(a=>[...SELLS,'pause','adjust'].includes(a.cat)||(BUYS.includes(a.cat)&&advState(a).k==='go'&&PERS())).length;
   $('tabs').hidden=false;
   $('tabs').firstElementChild.innerHTML=TABS.map(([k,v])=>`<a href="#${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''}>${ic(k)}${v}${k==='home'&&badge?`<span class="dot">${badge}</span>`:''}</a>`).join('');
   document.querySelectorAll('[data-sheet]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();openSheet(b.dataset.sheet,b.dataset.code,b.dataset)});
