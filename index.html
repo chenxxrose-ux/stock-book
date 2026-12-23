@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026121520">
+<meta name="build" content="2026122301">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -139,6 +139,7 @@ input[type=date]{display:block}select{padding-right:36px;background-image:url("d
 .sheet form{display:flex;flex-direction:column;min-height:0;flex:1}.shb{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex:1;min-height:0;padding-bottom:8px}
 .sha{border-top:1px solid var(--line);margin:0 -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg)}.sha .btn{min-height:48px;width:100%}.btn.bad{background:var(--up);color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}
 [hidden]{display:none!important}.shq p{margin:0 0 10px}.prow{display:block;color:inherit;text-decoration:none;min-height:44px}.lk{color:var(--navy);font-weight:600;white-space:nowrap}.lk svg{width:14px;height:14px;vertical-align:-2px}.orig{border:0;background:none;padding:0 2px;min-height:24px;color:var(--mute);font-size:12px;text-decoration:underline;cursor:pointer}.lb{display:inline-block;font-size:12px;font-weight:600;color:var(--navy);background:var(--navy-soft);border-radius:6px;padding:0 6px;margin-right:6px}.lb.rk{color:var(--warn);background:var(--warn-soft)}.hist{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}.histb{opacity:.85}.sumx{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translate(-50%,-60px);opacity:0;background:#fff;color:var(--ink);border:1px solid rgba(0,0,0,.08);box-shadow:0 4px 14px rgba(0,0,0,.12);padding:8px 14px;border-radius:999px;font-size:14px;z-index:70;pointer-events:none;white-space:nowrap;transition:opacity .15s}.ptr.go{transition:transform .2s,opacity .2s}
 .toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#20262D;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60}
 .sheet h3{margin:0;font-size:18px;display:flex;justify-content:space-between;align-items:center}
 .x{width:44px;height:44px;border:0;background:transparent;color:var(--mute);display:grid;place-items:center;cursor:pointer;margin-right:-10px}
@@ -1285,6 +1286,13 @@ async function pushUI(){
 // 切換分頁時記住每一頁的捲動位置，回來時停在原本的地方
 const SCR={};addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.some(x=>x[0]===t)&&t!==tab){SCR[tab]=scrollY;tab=t;if(D){render();scrollTo(0,SCR[t]||0)}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D)load()});
+// 往下拉重新整理：在頁面最上方往下拉超過一段距離後放開，就重新讀取最新資料（不顯示舊資料或估計值）
+(()=>{let y0=null,dy=0,busy=false;const el=document.createElement('div');el.className='ptr';el.setAttribute('role','status');document.body.appendChild(el);
+  const set=(h,t,anim)=>{el.classList.toggle('go',!!anim);el.style.transform=`translate(-50%,${Math.min(h,72)-56}px)`;el.style.opacity=h>10?1:0;if(t)el.textContent=t};
+  addEventListener('touchstart',e=>{y0=(busy||shOpen||scrollY>0||e.touches.length>1)?null:e.touches[0].clientY;dy=0},{passive:true});
+  addEventListener('touchmove',e=>{if(y0==null)return;dy=(e.touches[0].clientY-y0)*0.5;if(dy<=0||scrollY>0){set(0);return}set(dy,dy>64?'放開就重新整理':'往下拉重新整理')},{passive:true});
+  addEventListener('touchend',async()=>{if(y0==null)return;const go=dy>64;y0=null;if(!go){set(0,'',1);return}busy=true;set(64,'更新中…',1);
+    try{await load()}finally{busy=false;set(0,'',1);toast(loadErr?'更新失敗，請稍後再拉一次':'已更新到最新資料')}},{passive:true});})();
 load();
 }
 </script><script>document.addEventListener('click',e=>{const t=document.getElementById('tip');if(t&&!e.target.closest('.term,#tip'))t.hidden=true},true)
