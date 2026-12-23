@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026122305">
+<meta name="build" content="2026122306">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -164,7 +164,7 @@ a.row{display:block;color:inherit;text-decoration:none}
 .qt .qh b{display:block;font-size:clamp(13px,3.7vw,14.5px);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qt .qh span{display:block;font-size:12px;color:var(--mute);line-height:1.3}
 .qt .qp{font-size:30px;font-weight:700;letter-spacing:-.5px;padding:2px 12px 0;line-height:1.2;font-variant-numeric:tabular-nums}
 .qt .qc{display:flex;justify-content:space-between;padding:0 12px 9px;font-size:13px;font-variant-numeric:tabular-nums}
-.qt .qf{margin-top:auto;padding:7px 12px 8px;font-size:12px;line-height:1.4;background:var(--soft);color:var(--mute)}.qt .qf b{display:block;font-size:clamp(12.5px,3.6vw,14px);color:var(--ink)}.qt .qf b span,.qt .qf .qo>span{white-space:nowrap}.qt .qf .qv{font-weight:400}
+.qt .qf{margin-top:auto;padding:7px 12px 8px;font-size:12px;line-height:1.4;background:var(--soft);color:var(--mute)}.qt .qf b{display:block;font-size:clamp(12px,3.5vw,14px);color:var(--ink)}.qt .qf b span,.qt .qf .qo>span{white-space:nowrap}.qt .qf .qv{font-weight:400}
 .qt .qf b{font-variant-numeric:tabular-nums}.qt .qf.hit{background:var(--up-soft);color:var(--up)}.qt .qf.hit b{color:var(--up)}.qt .qf.na{color:var(--mute)}
 .qt.flat .qp{color:var(--ink)}
 /* ===== 視覺規範 v2（2026/12/23）：只調整視覺，不改內容與功能 ===== */
@@ -926,7 +926,7 @@ function quoteGrid(C){
     const base=chg!=null?N(r.px)-chg:null,pct=chg!=null&&base>0?chg/base*100:null,c=ud(chg&&Math.abs(chg)>1e-9?chg:0);
     const t=PR[r.code],a=AC[r.code],nx=a&&N(a.plan&&a.plan.trig_px)>0?N(a.plan.trig_px):t&&N(t.next_px);let foot;
     if(t&&t.bond)foot=`<div class="qf na">債券 ETF 不設停利</div>`;
-    else if(nx>0){const gap=nx-N(r.px);foot=gap<=0?`<div class="qf hit">已到停利價 ${pxf(r.code,nx)}<b>等網站確認後再賣</b></div>`:`<div class="qf">離停利價 ${pxf(r.code,nx)}<b class="n"><span>還差 ${pxf(r.code,gap)} 元</span><span>・${upPct(nx,r.px)}%</span></b></div>`}
+    else if(nx>0){const gap=nx-N(r.px);foot=gap<=0?`<div class="qf hit">已到停利價 ${pxf(r.code,nx)}<b>等網站確認後再賣</b></div>`:`<div class="qf">離停利價 ${pxf(r.code,nx)}<b class="n"><span>還差 ${pxf(r.code,gap)} 元</span><wbr><span>（${upPct(nx,r.px)}%）</span></b></div>`}
     else foot=`<div class="qf na">還沒有停利門檻</div>`;
     // 這一輪還沒賣：直接寫出券商要掛的單（股數、限價、有效到哪天），數字都來自停利計畫
     if(a&&a.plan){const pl=a.plan,shn=N(a.state==='部分成交'?a.rem:pl.shares),lim=N(pl.limit_px);if(shn>0&&lim>0)foot=foot.replace(/<\/div>$/,`<span class="qo"><span>到價時賣</span> <span>${shn<1000?'零股':'整股'} ${shn.toLocaleString()} 股</span><br><span>限價 ${pxf(r.code,lim)}</span>${pl.review_by?` <span class="qv">有效到 ${String(pl.review_by).slice(5).replace('-','/')}</span>`:''}</span></div>`)}
