@@ -40,9 +40,21 @@ async function yahoo(codes, mkt) {
   }));
   return out;
 }
-// 先用證交所，拿不到再用 Yahoo；回傳的每筆都標來源與成交時間
+// 即時成交價：Yahoo 奇摩股市公開報價（exchangeDataDelayedBy=0），和券商 App 同步
+async function twyahoo(codes, mkt) {
+  const sy = codes.map(c => `${c}.${mkt[c] === 'otc' ? 'TWO' : 'TW'}`).join(',');
+  const r = await fetch(`https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fields=avgPrice;symbols=${sy}`, { headers: { 'user-agent': UA['user-agent'] }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('奇摩股市 HTTP ' + r.status);
+  const d = await r.json();
+  return (Array.isArray(d) ? d : []).map(e => ({ code: String(e.symbol || '').replace(/\.TWO?$/, ''), name: e.symbolName || null, px: N(e.price && e.price.raw), qtime: e.regularMarketTime || null, src: '即時成交價（Yahoo 奇摩股市）',
+    extra: { prev: N(e.regularMarketPreviousClose && e.regularMarketPreviousClose.raw), chg: N(e.change && e.change.raw), vol: N(e.volume), live: true } })).filter(q => q.px > 0 && q.qtime && codes.includes(q.code));
+}
+
+// 先用即時成交價，再用證交所，最後用 Yahoo 延遲報價；回傳的每筆都標來源與成交時間
 async function quotes(codes, mkt) {
-  let Q = [], err = null; try { Q = await mis(codes, mkt); } catch (e) { err = String(e.message || e).slice(0, 80); }
+  let Q = [], err = null; try { Q = await twyahoo(codes, mkt); } catch (e) { err = String(e.message || e).slice(0, 80); }
+  let rest = codes.filter(c => !Q.find(q => q.code === c));
+  if (rest.length) { try { Q = Q.concat(await mis(rest, mkt)); err = null; } catch (e) { err = String(e.message || e).slice(0, 80); } }
   const miss = codes.filter(c => !Q.find(q => q.code === c));
   if (miss.length) { const y = await yahoo(miss, mkt); Q = Q.concat(y); if (y.length) err = null; else if (!err) err = '查不到行情'; }
   return { Q, err };

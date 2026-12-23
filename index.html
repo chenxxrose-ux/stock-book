@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026122301">
+<meta name="build" content="2026122302">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -169,7 +169,7 @@ const ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI
 const rpc=async(fn,args)=>{let r;try{r=await fetch(SB+fn,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+ANON,'content-type':'application/json'},body:JSON.stringify(args)})}catch{throw new Error('連不上資料庫，請檢查網路')}const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message||''}catch{}if(m.startsWith('CONFLICT:')){const e=new Error('資料已被另一台裝置更新');try{e.conflict=JSON.parse(m.slice(9))}catch{}throw e}let c='';try{c=JSON.parse(t).code||''}catch{}const e=new Error(t.includes('bad pin')?'密碼不對':c==='57014'?'資料庫忙碌，讀取逾時':/[\u4e00-\u9fff]/.test(m)?m.replace('not found','找不到這筆'):fn==='sb_read'?'資料庫暫時無法回應':'儲存失敗');e.status=r.status;e.code=c;throw e}return t?JSON.parse(t):null};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 // 術語白話（點一下看解釋）：只標每段文字第一次出現的詞
-const GL={'帳面損益':'目前賺或虧，但還沒有賣出（用最新收盤計算）。雖然還沒賣，資產價值已經真的變多或變少；之後股價還可能繼續漲或跌。','已實現損益':'賣出後扣除買進成本、手續費和證交稅，真正賺到或虧掉的金額。','已實現淨獲利':'賣出後扣除買進成本、手續費和證交稅，真正賺到的金額。','獲利回吐':'原本賺的錢，因為股價下跌而變少。','停利':'上漲達到原本設定的條件時，賣出一部分，把部分獲利變成現金。','配置':'投資的錢分別放在哪些股票或 ETF、各占多少。','最大回撤':'指定期間內，從最高點往下跌最多的幅度。例如從 100 跌到 70，最大回撤就是 30%。','年線':'過去約 240 個交易日（約一年）收盤價的平均，用來看長期走勢。它不等於投資人的平均買進成本，因為每個人買的時間、價格和股數都不同；也不能預測明天漲跌。','限價':'下單時指定「最多付多少錢買」或「最少拿多少錢才賣」，價格不到就不會成交。','EPS':'每股盈餘：公司平均每一股賺了多少錢。','本益比':'股價是公司每股一年獲利的幾倍，用來比較貴或便宜，要跟這家公司的過去和同業比。它不代表幾年能回本：公司賺的錢不會全部發給你，獲利每年也會變動。','股價淨值比':'股價是每股淨值（公司資產扣掉負債後、平均每股分到的價值）的幾倍。景氣循環股、金融股常用它判斷貴不貴。','淨值比':'股價淨值比：股價是每股淨值的幾倍。','殖利率':'以現在股價計算，一年現金股利占股價的比例。它不等於實際報酬：股價跌的話，領到的股息可能補不回價差。','ROE':'股東權益報酬率：公司用股東的錢一年賺多少，代表賺錢效率。長期 15% 以上算優秀。','回撤':'股價從之前的高點跌了多少，例如從 100 跌到 80 就是回撤 20%。','回檔':'股價從高點往下跌一段。','安全邊際':'用比估計合理價更低的價格買，替估錯留一點緩衝。它只能降低部分估錯的風險，不能保證不虧；公司變差或市場大跌時，照樣可能大幅虧損。','資產再平衡':'調整各檔股票或 ETF 的比例，避免資金太集中在某一檔。最溫和的做法是把新的錢放到比例偏低的標的。','再平衡':'資產再平衡：調整各標的比例，避免太集中。','負債比':'公司的負債占總資產的比例。越高代表借越多錢，景氣不好時風險越大（金融業、營建業本來就高）。','營業現金流':'公司本業實際收進來的現金。帳面有賺、現金流卻是負的，要小心錢沒收回來；現金流比淨利高是好現象，但不代表獲利沒有其他問題。','自由現金流':'營業現金流扣掉買設備等投資後剩下的錢，是公司真正能拿來發股利、還債的錢。','業外':'本業以外的收入，例如賣土地、投資收益。通常不會每年都有，不能當成穩定獲利。','毛利率':'賣東西的收入扣掉直接成本後剩下的比例，代表產品賺錢的能力。','定期定額':'每個月固定日期、固定金額買進，把買進成本分散在不同時間。它不能消除風險：買的標的如果太貴、太集中，或市場長期下跌，一樣會虧損。','除息':'公司發現金股利的那天，股價會先扣掉股利金額。','景氣循環':'獲利跟著產業景氣大起大落的公司（如記憶體、航運）。景氣最好時本益比看起來最低，反而最容易買在高點。','合理價':'依公司獲利與歷史估值算出的大約價值，是估計不是預測；假設一變，合理價就會跟著變。','停損':'事先決定「跌到哪裡、或什麼條件發生就賣」，避免虧損擴大。','分批':'把要投入的錢分成幾次買（或賣），降低一次買在高點的風險。','零股':'不滿 1000 股（一張）的買賣，小錢也能買。','ETF':'一籃子股票或債券包成一檔，買一檔就分散到很多公司。但它仍會跟著整個市場漲跌，也可能集中在少數產業或大公司。','季線':'最近約 60 個交易日的平均股價，常用來看中期趨勢。','集中度':'是不是有太多錢押在同一檔股票、同一個市場或同一個產業。越集中，那裡下跌時影響越大。'};
+const GL={'帳面損益':'目前賺或虧，但還沒有賣出（交易時間用即時成交價，其他時間用最新收盤價計算）。雖然還沒賣，資產價值已經真的變多或變少；之後股價還可能繼續漲或跌。','已實現損益':'賣出後扣除買進成本、手續費和證交稅，真正賺到或虧掉的金額。','已實現淨獲利':'賣出後扣除買進成本、手續費和證交稅，真正賺到的金額。','獲利回吐':'原本賺的錢，因為股價下跌而變少。','停利':'上漲達到原本設定的條件時，賣出一部分，把部分獲利變成現金。','配置':'投資的錢分別放在哪些股票或 ETF、各占多少。','最大回撤':'指定期間內，從最高點往下跌最多的幅度。例如從 100 跌到 70，最大回撤就是 30%。','年線':'過去約 240 個交易日（約一年）收盤價的平均，用來看長期走勢。它不等於投資人的平均買進成本，因為每個人買的時間、價格和股數都不同；也不能預測明天漲跌。','限價':'下單時指定「最多付多少錢買」或「最少拿多少錢才賣」，價格不到就不會成交。','EPS':'每股盈餘：公司平均每一股賺了多少錢。','本益比':'股價是公司每股一年獲利的幾倍，用來比較貴或便宜，要跟這家公司的過去和同業比。它不代表幾年能回本：公司賺的錢不會全部發給你，獲利每年也會變動。','股價淨值比':'股價是每股淨值（公司資產扣掉負債後、平均每股分到的價值）的幾倍。景氣循環股、金融股常用它判斷貴不貴。','淨值比':'股價淨值比：股價是每股淨值的幾倍。','殖利率':'以現在股價計算，一年現金股利占股價的比例。它不等於實際報酬：股價跌的話，領到的股息可能補不回價差。','ROE':'股東權益報酬率：公司用股東的錢一年賺多少，代表賺錢效率。長期 15% 以上算優秀。','回撤':'股價從之前的高點跌了多少，例如從 100 跌到 80 就是回撤 20%。','回檔':'股價從高點往下跌一段。','安全邊際':'用比估計合理價更低的價格買，替估錯留一點緩衝。它只能降低部分估錯的風險，不能保證不虧；公司變差或市場大跌時，照樣可能大幅虧損。','資產再平衡':'調整各檔股票或 ETF 的比例，避免資金太集中在某一檔。最溫和的做法是把新的錢放到比例偏低的標的。','再平衡':'資產再平衡：調整各標的比例，避免太集中。','負債比':'公司的負債占總資產的比例。越高代表借越多錢，景氣不好時風險越大（金融業、營建業本來就高）。','營業現金流':'公司本業實際收進來的現金。帳面有賺、現金流卻是負的，要小心錢沒收回來；現金流比淨利高是好現象，但不代表獲利沒有其他問題。','自由現金流':'營業現金流扣掉買設備等投資後剩下的錢，是公司真正能拿來發股利、還債的錢。','業外':'本業以外的收入，例如賣土地、投資收益。通常不會每年都有，不能當成穩定獲利。','毛利率':'賣東西的收入扣掉直接成本後剩下的比例，代表產品賺錢的能力。','定期定額':'每個月固定日期、固定金額買進，把買進成本分散在不同時間。它不能消除風險：買的標的如果太貴、太集中，或市場長期下跌，一樣會虧損。','除息':'公司發現金股利的那天，股價會先扣掉股利金額。','景氣循環':'獲利跟著產業景氣大起大落的公司（如記憶體、航運）。景氣最好時本益比看起來最低，反而最容易買在高點。','合理價':'依公司獲利與歷史估值算出的大約價值，是估計不是預測；假設一變，合理價就會跟著變。','停損':'事先決定「跌到哪裡、或什麼條件發生就賣」，避免虧損擴大。','分批':'把要投入的錢分成幾次買（或賣），降低一次買在高點的風險。','零股':'不滿 1000 股（一張）的買賣，小錢也能買。','ETF':'一籃子股票或債券包成一檔，買一檔就分散到很多公司。但它仍會跟著整個市場漲跌，也可能集中在少數產業或大公司。','季線':'最近約 60 個交易日的平均股價，常用來看中期趨勢。','集中度':'是不是有太多錢押在同一檔股票、同一個市場或同一個產業。越集中，那裡下跌時影響越大。'};
 const GLK=Object.keys(GL).sort((a,b)=>b.length-a.length);const GLR=new RegExp(GLK.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
 // ---------- AI 文字品質檢查：所有 AI 文字顯示前逐句檢查 ----------
 // 不合格的句子（過度肯定、暗示資金、提到已失效方案的買進指令）不放在主畫面，改顯示客觀說法；原文保留，點「歷史原文」可看
@@ -269,8 +269,13 @@ function calc(){
   // 應有的最新交易日（台北時間）：平日 21:30 後算今天，否則往前找最近的平日；遇到國定假日可能誤判，只會多顯示提醒、不會產生建議
   const tp=new Date(Date.now()+8*3600e3);let ex=new Date(tp);if(!(ex.getUTCDay()%6&&ex.getUTCHours()*60+ex.getUTCMinutes()>=1290)){do{ex=new Date(ex-864e5)}while(!(ex.getUTCDay()%6))}
   const expect=ex.toISOString().slice(0,10);const stale=!fresh||fresh<expect;
-  const rows=H.map(h=>{const m=M[h.code];const px=m?N(m.close):null;const sh=N(h.shares),cost=N(h.cost);
-    const v=px!=null?sh*px:null;return{...h,m,px,sh,cost,avg:sh?cost/sh:null,v,pl:v!=null?v-cost:null,day:m&&m.chg!=null&&v!=null&&m.date===fresh?sh*N(m.chg):null,stale:!m||m.date!==fresh}});
+  // 盤中即時成交價：只在「今天的成交價」且收盤資料還是前一個交易日時使用；只影響市值與帳面損益的顯示，買賣建議仍以收盤價判斷
+  const Qs=D.quotes||{};let liveAt=null;
+  const rows=H.map(h=>{const m=M[h.code];const q=Qs[h.code];const qd=q&&q.qtime?new Date(Date.parse(q.qtime)+8*3600e3).toISOString().slice(0,10):null;
+    const lv=!!(q&&/即時/.test(q.src||'')&&qd===today&&m&&m.date&&m.date<today&&m.date===fresh&&N(q.px)>0&&N(m.close)>0);
+    if(lv&&(!liveAt||q.qtime>liveAt))liveAt=q.qtime;
+    const px=lv?N(q.px):m?N(m.close):null;const sh=N(h.shares),cost=N(h.cost);
+    const v=px!=null?sh*px:null;return{...h,m,px,sh,cost,avg:sh?cost/sh:null,v,pl:v!=null?v-cost:null,live:lv,qat:lv?q.qtime:null,day:lv?sh*(N(q.px)-N(m.close)):m&&m.chg!=null&&v!=null&&m.date===fresh?sh*N(m.chg):null,stale:!m||m.date!==fresh}});
   const priced=rows.filter(r=>r.v!=null);
   const mv=priced.reduce((s,r)=>s+r.v,0),pcost=priced.reduce((s,r)=>s+r.cost,0);
   rows.forEach(r=>r.w=mv&&r.v!=null?r.v/mv*100:null);
@@ -279,7 +284,7 @@ function calc(){
   const seen=new Set(),cur=[],expired=[];
   for(const a of D.advice||[]){if(seen.has(a.code))continue;seen.add(a.code);if(a.valid_until&&a.valid_until<today){if(BUYS.includes(a.cat)&&(new Date(today)-new Date(a.valid_until))/864e5<=30)expired.push(a);continue}cur.push(a)}
   const lastScan=D.last_scan;const plan=D.plan;
-  return{M,H,S,rows,mv,pcost,expired,missing:rows.filter(r=>r.v==null),day:priced.reduce((s,r)=>s+(r.day||0),0),cash:N(D.cash)||0,mo:rows.reduce((s,r)=>s+(N(r.monthly)||0),0),cur,fresh,stale,expect,lastScan,
+  return{M,H,S,rows,mv,pcost,live:liveAt,expired,missing:rows.filter(r=>r.v==null),day:priced.reduce((s,r)=>s+(r.day||0),0),cash:N(D.cash)||0,mo:rows.reduce((s,r)=>s+(N(r.monthly)||0),0),cur,fresh,stale,expect,lastScan,
     scanOK:!!(lastScan&&lastScan.ok&&fresh),plan,aiFresh:!!(plan&&fresh&&plan.data_date&&plan.data_date>=fresh),upl:mv-pcost,
     changed:verDiff(plan),aiFail:!!(D.last_ai&&!D.last_ai.ok&&(!plan||new Date(D.last_ai.at)>new Date(plan.created)))};
 }
@@ -292,7 +297,8 @@ const netSell=(code,sh,px,cost)=>{const S=D.settings||{};const a=sh*px;return a-
 const taxNote=code=>/B$/.test(code)?'債券 ETF 證交稅停徵至 2026/12/31':/^00/.test(code)?'ETF 證交稅 0.1%':'股票證交稅 0.3%';
 
 // ---------- 小元件 ----------
-const status=C=>C.scanOK?`<span class="st ok">${ic('ok')}${md(C.fresh)} 收盤已更新</span>`:`<span class="st bad">${ic('warn')}${C.lastScan&&!C.lastScan.ok?'最近更新失敗':'行情未更新'}${C.fresh?`・最新 ${md(C.fresh)}`:''}</span>`;
+const hmOf=t=>{const d=new Date(Date.parse(t)+8*3600e3);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')};
+const status=C=>C.scanOK?(C.live?`<span class="st ok">${ic('ok')}即時股價・${hmOf(C.live)} 成交</span>`:`<span class="st ok">${ic('ok')}${md(C.fresh)} 收盤已更新</span>`):`<span class="st bad">${ic('warn')}${C.lastScan&&!C.lastScan.ok?'最近更新失敗':'行情未更新'}${C.fresh?`・最新 ${md(C.fresh)}`:''}</span>`;
 function advDetail(a,m,flat){
   const p=a.payload||{};
   const rows=[['操作',p.action],['優先度',p.priority],['買賣價格',p.price_range],['建議配置',p.alloc],['股數',p.shares],['進場方式',p.entry],['持有期間',p.horizon],['類型',p.style],['合理價',p.fair_value],['估值依據',p.valuation],['推估的假設與限制',p.assumptions],['跟現有持股比較',p.portfolio_compare],['目標價',p.target],['潛在報酬',p.upside],['潛在虧損',p.downside],['停利停損',p.exit],['賣出後資金',p.redeploy],['剩餘持股',p.remaining],['預估淨損益',p.net_pl],['理由',p.reason],['主要風險',p.risks],
@@ -679,7 +685,8 @@ function todoCard(C,sells,urgentB,planB,refB){refB=refB||[];
   const T=todoState(C,sells,urgentB,planB,refB),{P,pls,old,ai,buy,bad}=T;
   const sayP=t=>{const part=t.state==='部分成交';return `<b>${esc(t.plan.name)}：建議賣出</b>${(part?N(t.rem):N(t.plan.shares)).toLocaleString()} 股${part?'（剩下沒賣的）':''}，券商限價單填 ${Number(t.plan.limit_px).toFixed(2)} 元，約領回 ${money(part?N(t.rem_cash):N(t.plan.cash_back))}，今天 13:30 收盤前掛單`};
   const sayW=t=>`<b>${esc(t.plan.name)}：等待重新確認</b>（${esc(t.why)}）。確認前不要照舊建議掛單，舊的股數、價格、金額只是參考`;
-  const near=P&&(P.rows||[]).filter(r=>r.next_px!=null&&N(r.px)>0).sort((a,b)=>N(a.next_px)/N(a.px)-N(b.next_px)/N(b.px))[0];
+  const near0=P&&(P.rows||[]).filter(r=>r.next_px!=null&&N(r.px)>0).sort((a,b)=>N(a.next_px)/N(a.px)-N(b.next_px)/N(b.px))[0];
+  const lr=near0&&C.rows.find(r=>r.code===near0.code&&r.live),near=near0&&(lr?{...near0,px:lr.px}:near0);
   const nearTxt=near?`目前最接近停利的股票：${esc(near.name)}股價到 ${Number(near.next_px).toFixed(2)} 元（還要漲 ${upPct(near.next_px,near.px)}%）。`:'';
   // 1. 原有持股：每一檔各自的狀態
   const L=[...pls.map(sayP),...ai.map(a=>`<b>${esc(a.name)}：有賣出建議</b>，內容在下面「需要確認的研究事項」`),...old.map(sayW)];
@@ -687,7 +694,7 @@ function todoCard(C,sells,urgentB,planB,refB){refB=refB||[];
   if(T.S){h='停利賣出';hk='s-redo'}else if(T.A){h='有賣出建議';hk='s-redo'}else if(T.W){h='等待重新確認';hk='s-price'}else if(bad){h='暫時不要下單';hk='s-price'}else{h='繼續持有';hk='s-none'}
   if(L.length)hw=L.join('；')+'。'+(T.S?'做法在下面「獲利保護」。':'');
   else if(bad)hw='今天的行情還沒更新完成，資料不完整時不給買賣建議。';
-  else hw=`<b>目前不用賣股票，原有持股繼續持有，定期定額照常。</b>${near?`<br>目前最接近停利的股票：${esc(near.name)}，最新股價 ${Number(near.px).toFixed(2)} 元（${P&&P.date?md(P.date)+(P.live?' 盤中':' 收盤'):C.fresh?md(C.fresh)+' 收盤':''}），要到 ${Number(near.next_px).toFixed(2)} 元，還差 ${(N(near.next_px)-N(near.px)).toFixed(2)} 元（${upPct(near.next_px,near.px)}%）。股價到了而且符合停利條件，這裡才會出現正式的停利建議。每一檔各自計算，其他幾檔的門檻在下面「獲利保護」。`:''}`;
+  else hw=`<b>目前不用賣股票，原有持股繼續持有，定期定額照常。</b>${near?`<br>目前最接近停利的股票：${esc(near.name)}，最新股價 ${Number(near.px).toFixed(2)} 元（${lr?'今天 '+hmOf(lr.qat)+' 即時價':P&&P.date?md(P.date)+(P.live?' 盤中':' 收盤'):C.fresh?md(C.fresh)+' 收盤':''}），要到 ${Number(near.next_px).toFixed(2)} 元，還差 ${(N(near.next_px)-N(near.px)).toFixed(2)} 元（${upPct(near.next_px,near.px)}%）。股價到了而且符合停利條件，這裡才會出現正式的停利建議。每一檔各自計算，其他幾檔的門檻在下面「獲利保護」。`:''}`;
   // 2. 定期定額：只提醒，不自動記錄
   const day=Math.max(...(D.holdings||[]).map(x=>N(x.dca_day)||0),0)||30,dd=+today.slice(8,10),mo=money(C.mo);
   const dcaW=dd>=day-1||dd<=3?`每月 ${day} 日扣款 ${mo}，不用另外下單。券商「成交」後（通常是扣款日的下一個交易日看得到），再到「持股 → 定期定額入帳」照成交回報登記；只是預定扣款、還沒成交，不要先登記。`:`每月 ${day} 日扣款 ${mo}，成交後到「持股 → 定期定額入帳」登記。`;
@@ -812,13 +819,13 @@ function pHome(C){
   const calm=plan?`<span class="tag ${C.aiFresh?'ai':''}">${C.aiFresh?'AI 研究':'歷史研究'}・${md(String(plan.created).slice(0,10))}</span>${short?`<p class="sm" style="margin:6px 0 0">${glRaw(short)}${q2.bad.length?origBtn(q2.orig):''}</p>`:''}${more?`<details><summary class="more">完整理由 ${ic('chev','c')}</summary><p class="sm">${glRaw(more)}</p></details>`:''}<p class="xs mute" style="margin:6px 0 0">AI 在 ${dt(plan.created)} 的研究判斷，不是已確認的事實${C.aiFresh?'':'，不是最新交易日的分析'}。各檔狀態以下方為準。</p>`:'<p class="sm mute" style="margin:0">尚無 AI 分析。</p>';
   const summary=decision||`<div class="card">${calm}</div>`;
   const L0=(D.learned||[]).find(l=>l.body);
-  const dayLbl=C.fresh&&C.fresh===today?'今天<br>漲跌':'最近一個<br>交易日漲跌';
+  const dayLbl=C.live||C.fresh&&C.fresh===today?'今天<br>漲跌':'最近一個<br>交易日漲跌';
   const ent=(t,sum,body,badge)=>`<details class="row ent"><summary><div class="rt"><b>${t}</b><span class="more" style="margin:0">${badge?badge+' ':''}${ic('chev','c')}</span></div>${sum?`<p class="xs mute" style="margin:4px 0 0">${sum}</p>`:''}</summary><div class="entb">${body}</div></details>`;
   const topAl=heldAl.filter(c=>(grp[c]||[]).some(x=>x.level==='alert')),restAl=heldAl.filter(c=>!topAl.includes(c));
   const W=D.weekly,wHead=W?esc(relT(W.payload.headline||'',W.created)):'';
   const aiSum=plan?`${C.aiFresh?'AI 研究':'歷史研究'}・${md(String(plan.created).slice(0,10))}：${esc(first(q2.t))}`:'尚無 AI 分析';
   return `<header class="top"><h1>存股小本</h1>${status(C)}</header>
-  <div class="card hero"><div class="l">目前股票總值<span class="xs mute">・${C.fresh?md(C.fresh)+' 收盤':'尚無行情'}</span></div><div class="big n">${money(C.mv)}</div>
+  <div class="card hero"><div class="l">目前股票總值<span class="xs mute">・${C.live?'今天 '+hmOf(C.live)+' 即時價':C.fresh?md(C.fresh)+' 收盤':'尚無行情'}</span></div><div class="big n">${money(C.mv)}</div>
    <div class="pl2 n"><span class="l2">${C.upl<0?'目前虧了多少':'目前賺了多少'}（還沒賣，${gl('帳面損益')}）</span>${amt(C.upl,C.pcost)}</div>
    ${C.missing.length?`<p class="xs wn">${ic('warn')} ${C.missing.length>3?`${C.missing.length} 檔`:C.missing.map(r=>esc(r.name)).join('、')} 缺價，未計入市值（持股頁標示「缺價」）</p>`:''}
    <div class="g"><div><span>${dayLbl}</span><b class="n ${ud(C.day)}">${C.scanOK?sgn(C.day):'—'}</b></div><div><span>目前持有<br>股票的成本</span><b class="n${money(C.pcost).length>11?' sm2':''}">${money(C.pcost)}</b></div><div><span>每月<br>定期定額</span><b class="n${money(C.mo).length>11?' sm2':''}">${money(C.mo)}</b></div></div></div>
@@ -1286,6 +1293,11 @@ async function pushUI(){
 // 切換分頁時記住每一頁的捲動位置，回來時停在原本的地方
 const SCR={};addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.some(x=>x[0]===t)&&t!==tab){SCR[tab]=scrollY;tab=t;if(D){render();scrollTo(0,SCR[t]||0)}}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D)load()});
+// 盤中自動更新即時股價（週一到五 09:00–13:35，畫面開著時每 30 秒）：只換報價；打開明細或視窗時先不重畫，避免畫面跳動
+setInterval(async()=>{try{if(document.hidden||!D||loading)return;const n=new Date(Date.now()+8*3600e3),m=n.getUTCHours()*60+n.getUTCMinutes();
+  if(!(n.getUTCDay()%6)||m<540||m>815)return;const q=await rpc('sb_live',{p_pin:pin||''});if(!q||typeof q!=='object')return;
+  if(JSON.stringify(q)===JSON.stringify(D.quotes))return;D.quotes=q;
+  if(shOpen||document.querySelector('#app details[open]')||($('tip')&&!$('tip').hidden))return;const y=scrollY;render();scrollTo(0,y)}catch(e){}},30000);
 // 往下拉重新整理：在頁面最上方往下拉超過一段距離後放開，就重新讀取最新資料（不顯示舊資料或估計值）
 (()=>{let y0=null,dy=0,busy=false;const el=document.createElement('div');el.className='ptr';el.setAttribute('role','status');document.body.appendChild(el);
   const set=(h,t,anim)=>{el.classList.toggle('go',!!anim);el.style.transform=`translate(-50%,${Math.min(h,72)-56}px)`;el.style.opacity=h>10?1:0;if(t)el.textContent=t};
