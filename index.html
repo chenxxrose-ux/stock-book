@@ -248,6 +248,17 @@ details.adv.sum:not([open]) p.sm:has(>.lb:not(.rk)){display:-webkit-box;-webkit-
 @media (max-width:360px){.todo .tv{font-size:20px}.ps2{grid-template-columns:1fr;gap:12px}}
 .say{background:none;border-radius:0;border-left:3px solid var(--navy);padding:2px 0 2px 12px;margin-top:12px}
 .hero .g{gap:var(--s2) 6px}.hero .g b{font-size:clamp(13px,3.9vw,16px)}
+.card.todo .tdr{padding:0;border-top:0}.card.todo .tv+.tdr{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.card.todo .tdr .rt{min-height:30px;align-items:center;gap:12px}.card.todo .tdr .tl{font-size:14px;color:var(--mute);flex:none}
+.card.todo .tdr .tag{background:none;padding:0;font-size:14px;font-weight:500;color:var(--ink);text-align:right;border-radius:0;white-space:normal}
+.card.todo .tdr .tag.s-price,.card.todo .tdr .tag.s-redo{color:var(--warn)}.card.todo .tdr .tag.s-go{color:var(--navy)}
+.card.todo .tdr .ts{margin:0 0 6px;font-size:13.5px}.card.todo .tdd{margin-top:8px}
+.rm.hm{align-items:baseline;gap:8px;font-size:13px}.rm.hm .hl{display:block;white-space:nowrap;color:var(--mute)}.rm.hm .sep{margin:0 2px}
+.rm.hm>span:last-child{white-space:nowrap}.rm.hm>span:last-child small{font-size:12px}
+.qg{align-items:start}
+.rm.hm small.pc{display:inline;margin:0}
+.rm.hm .n3{display:none}
+@media (max-width:370px){.rm.hm{flex-wrap:wrap;row-gap:2px}.rm.hm>span:last-child{margin-left:auto}}
 </style></head><body>
 <main id="app"><header class="top"><h1>存股小本</h1></header><div class="card"><div class="skel" style="width:40%"></div><div class="skel" style="width:70%;height:30px"></div><div class="skel"></div></div><p class="mute sm">載入中…</p></main>
 <nav class="tabs" id="tabs" hidden><div class="in"></div></nav>
@@ -800,11 +811,14 @@ function todoCard(C,sells,urgentB,planB,refB){refB=refB||[];
   else{r='沒有新的買進機會';rk='s-none';rw=T.nRedo?`${T.nRedo} 檔方案在重新研究中（研究已過期或資料有變動），期間不要照舊方案買。`:'今天沒有符合條件的新股票。'}
   const at=pls.length?(pls[0].plan.chk_at||pls[0].created):null;
   // 摘要優先：每行只顯示結論標籤；需要你注意的（停利、賣出建議、等待確認、資料未更新、可買進）直接顯示一句，其餘說明收在「詳細說明」
-  const hs=Ls.length?Ls.join('；')+'。':bad?'今天的行情還沒更新完成，資料不完整時不給買賣建議。':'目前不用賣股票，原有持股繼續持有，定期定額照常。';
+  // 標題已經講了狀態，這裡不重複：等待確認只在標籤寫出哪一檔；真的要賣（停利、賣出建議）才直接寫做法
+  const nmH=[...pls.map(t=>t.plan.name),...ai.map(a=>a.name),...old.map(t=>t.plan.name)].map(esc);
+  const hv=nmH.length&&nmH.length<=2?`${nmH.join('、')}・${h}`:h;
+  const hs=T.S||T.A?Ls.filter((x,i)=>i<pls.length+ai.length).join('；')+'。':bad?'今天的行情還沒更新完成，資料不完整時不給買賣建議。':Ls.length?'':'目前不用賣股票，原有持股繼續持有，定期定額照常。';
   const rs=bad||buy.length?rw:'';
   const row=(t,v,k,w)=>`<div class="tdr"><div class="rt"><span class="tl">${t}</span><span class="tag ${k}">${v}</span></div>${w?`<p class="ts">${w}</p>`:''}</div>`;
   return `<div class="card todo"><p class="xs mute" style="margin:0">今天要做什麼${at?`・依 ${dt(at)} 價格`:C.fresh?`・依 ${md(C.fresh)} 收盤`:''}</p><b class="tv">${T.head}</b>
-   ${row('原有持股',h,hk,hs)}${row('定期定額','照常扣款，不用操作','s-none','')}${row('新股票研究',refB.length&&!bad&&!buy.length?`${refB.map(a=>esc(a.name)).join('、')}・研究參考`:r,rk,rs)}
+   ${row('原有持股',hv,hk,hs)}${row('定期定額',`照常扣款・每月 ${day} 日`,'s-none','')}${row('新股票研究',refB.length&&!bad&&!buy.length?`${refB.map(a=>esc(a.name)).join('、')}・研究參考`:r,rk,rs)}
    <details class="chg tdd"><summary>詳細說明 ${ic('chev')}</summary><dl class="kv stk"><dt>原有持股</dt><dd>${hw}</dd><dt>定期定額</dt><dd>${dcaW}</dd><dt>新股票研究</dt><dd>${rw}</dd></dl>
    <p class="xs mute">網站不會替你下單；所有買賣都要你自己在券商 App 下單，成交後再回來記錄。</p></details></div>`;
 }
@@ -995,7 +1009,7 @@ function pHold(C){
   ${Object.keys(POS).length?`<h2>短中期投資 <small>有停利停損計畫</small></h2><div class="list">${list.filter(r=>POS[r.code]).map(r=>posRow(r,POS[r.code])).join('')}</div><h2>長期存股</h2>`:''}
   <div class="list" style="margin-top:12px">${list.filter(r=>!POS[r.code]).map(r=>{const a=cur.find(x=>x.code===r.code);const act=a&&['go','act'].includes(advState(a,C.M).k);const dv=trades.filter(t=>t.side==='div'&&t.code===r.code).reduce((s,t)=>s+N(t.shares)*N(t.price),0);const tr=trades.filter(t=>t.code===r.code).slice(0,5);
    return `<details class="row"><summary><div class="rt"><b>${esc(r.name)} <span class="mute sm">${esc(r.code)}</span></b><span class="v n">${r.v!=null?money(r.v):'<span class="wn">缺價</span>'}</span></div>
-    <div class="rm n hm" style="margin-top:4px"><span class="hl"><span class="nw">${r.sh.toLocaleString()} 股</span><span class="nw"><span class="n3">每股</span>平均成本 ${r.avg!=null?p2(r.avg)+' 元':'—'}</span></span><span>${r.pl!=null?`<span class="xs mute">${r.pl<0?'虧':'賺'}</span> ${amt(r.pl,r.cost)}`:'—'}</span></div>
+    <div class="rm n hm" style="margin-top:4px"><span class="hl">${r.sh.toLocaleString()} 股<span class="sep">・</span><span class="n3">每股</span>平均成本 ${r.avg!=null?p2(r.avg)+' 元':'—'}</span><span>${r.pl!=null?`<span class="xs mute">${r.pl<0?'虧':'賺'}</span> ${amt(r.pl,r.cost)}`:'—'}</span></div>
     ${act?`<p class="sm" style="margin:8px 0 0"><b>${gl(((a.payload||{}).plain||{}).do||(a.payload||{}).action||'')}</b></p>`:''}
     <div class="rm" style="align-items:center;min-height:44px"><span>${tpS.has(r.code)?'<span class="tag s-redo">停利：建議賣一小部分</span>':a?stTag(advState(a,C.M)):'<span class="tag">AI 尚未評估</span>'}</span><span class="more" style="margin:0">明細 ${ic('chev','c')}</span></div></summary>
     ${(()=>{const t=((D.protect&&D.protect.rows)||[]).find(x=>x.code===r.code);return t?`<p class="xs" style="margin:8px 0 0"><b>智慧停利：</b>${t.status==='債券不停利'?'債券 ETF 不適用':t.next_px?`這檔門檻 ${Number(t.next_px).toFixed(2)} 元，現價 ${Number(t.px).toFixed(2)} 元，還差 ${Math.max(0,N(t.next_px)-N(t.px)).toFixed(2)} 元（${upPct(t.next_px,t.px)}%）；每檔各自計算`:'計算中'}</p>`:''})()}<dl class="kv n"><dt>最近收盤</dt><dd>${r.px!=null?pxf(r.code,r.px):'—'}${r.m&&r.m.pct!=null&&!r.stale?`・當日 <span class="${ud(r.m.pct)}">${pc(N(r.m.pct),2)}</span>`:''}</dd><dt>目前${r.pl<0?'虧':'賺'}了多少</dt><dd>${r.pl!=null?amt(r.pl,r.cost):'—'}（還沒賣）</dd><dt>平均成本</dt><dd>${r.avg!=null?r.avg.toFixed(2):'—'}（總成本 ${money(r.cost)}）</dd><dt>佔持股</dt><dd>${r.w!=null?r.w.toFixed(1)+'%':'缺價'}</dd><dt>定期定額</dt><dd>${N(r.monthly)?`每月 ${r.dca_day||30} 號 ${money(r.monthly)}`:'沒有'}</dd><dt>已記錄股息</dt><dd>${dv?money(dv):'尚未記錄'}</dd>
