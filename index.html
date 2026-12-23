@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026122303">
+<meta name="build" content="2026122304">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -870,10 +870,12 @@ function posRow(r,p){const pl=p.plan||{};const sh=N(p.shares),avg=N(p.avg),px=r.
 // 首頁股價小格子：即時（交易時間）或最新收盤價、今天漲跌、離停利還差多少（停利門檻來自獲利保護，同一套規則）
 function quoteGrid(C){
   const P=D.protect||{},PR=Object.fromEntries(((P.rows)||[]).map(r=>[r.code,r]));
+  // 還沒賣掉的這一輪停利（待執行／未成交／部分成交）優先，用它的停利門檻；賣完才換成下一輪門檻
+  let PN=null;try{PN=protNow(C)}catch(e){}const AC=Object.fromEntries(((PN&&PN.act)||[]).map(t=>[t.code||(t.plan&&t.plan.code),t]));
   const L=C.rows.filter(r=>r.px!=null&&r.sh>0);if(!L.length)return '';
   const tile=r=>{const m=r.m||{};const chg=r.live?N(r.px)-N(m.close):m.date===C.fresh&&m.chg!=null?N(m.chg):null;
     const base=chg!=null?N(r.px)-chg:null,pct=chg!=null&&base>0?chg/base*100:null,c=ud(chg&&Math.abs(chg)>1e-9?chg:0);
-    const t=PR[r.code],nx=t&&N(t.next_px);let foot;
+    const t=PR[r.code],a=AC[r.code],nx=a&&N(a.plan&&a.plan.trig_px)>0?N(a.plan.trig_px):t&&N(t.next_px);let foot;
     if(t&&t.bond)foot=`<div class="qf na">債券 ETF 不設停利</div>`;
     else if(nx>0){const gap=nx-N(r.px);foot=gap<=0?`<div class="qf hit">已到停利價 ${pxf(r.code,nx)}<b>等網站確認後再賣</b></div>`:`<div class="qf">離停利價 ${pxf(r.code,nx)} 還差<b class="n">${pxf(r.code,gap)} 元・${upPct(nx,r.px)}%</b></div>`}
     else foot=`<div class="qf na">還沒有停利門檻</div>`;
