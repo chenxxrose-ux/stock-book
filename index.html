@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="build" content="2026122304">
+<meta name="build" content="2026122305">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="存股小本"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#F5F4F1">
@@ -164,9 +164,58 @@ a.row{display:block;color:inherit;text-decoration:none}
 .qt .qh b{display:block;font-size:clamp(13px,3.7vw,14.5px);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qt .qh span{display:block;font-size:12px;color:var(--mute);line-height:1.3}
 .qt .qp{font-size:30px;font-weight:700;letter-spacing:-.5px;padding:2px 12px 0;line-height:1.2;font-variant-numeric:tabular-nums}
 .qt .qc{display:flex;justify-content:space-between;padding:0 12px 9px;font-size:13px;font-variant-numeric:tabular-nums}
-.qt .qf{margin-top:auto;padding:7px 12px 8px;font-size:12px;line-height:1.4;background:var(--soft);color:var(--mute)}.qt .qf b{display:block;font-size:clamp(12.5px,3.6vw,14px);color:var(--ink);white-space:nowrap}
+.qt .qf{margin-top:auto;padding:7px 12px 8px;font-size:12px;line-height:1.4;background:var(--soft);color:var(--mute)}.qt .qf b{display:block;font-size:clamp(12.5px,3.6vw,14px);color:var(--ink)}.qt .qf b span,.qt .qf .qo>span{white-space:nowrap}.qt .qf .qv{font-weight:400}
 .qt .qf b{font-variant-numeric:tabular-nums}.qt .qf.hit{background:var(--up-soft);color:var(--up)}.qt .qf.hit b{color:var(--up)}.qt .qf.na{color:var(--mute)}
 .qt.flat .qp{color:var(--ink)}
+/* ===== 視覺規範 v2（2026/12/23）：只調整視覺，不改內容與功能 ===== */
+:root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px}
+body{font-variant-numeric:tabular-nums}
+header.top{margin-bottom:var(--s3)}
+header.top h1{font-size:25px;letter-spacing:0}
+.st{padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);min-height:28px}
+.st.ok{background:var(--dn-soft);border-color:transparent}.st.bad{background:var(--warn-soft);border-color:transparent}
+h2{margin:var(--s6) 0 var(--s3)}h2 small,h2 a{font-size:13px}
+.card,.list{border-radius:var(--r)}
+.hero{padding:var(--s4) var(--s4) var(--s3)}
+.hero .l{font-size:13px}.hero .big{margin-top:var(--s1)}
+.hero .pl2{margin-top:var(--s2)}
+.hero .g{margin-top:var(--s4);padding-top:var(--s3);gap:var(--s2)}
+.hero .g span{display:block;line-height:1.4;min-height:2.8em}
+.hero .g b{margin-top:var(--s1)}.hero .g small{font-size:12px}
+.mg span,.sp th,.bp td small{font-size:12px}
+.term{padding:12px 0;margin:-12px 0;border-bottom:0;text-decoration:underline dashed var(--mute);text-decoration-thickness:1px;text-underline-offset:4px}
+/* 股價小格子：單數時最後一格橫跨兩欄，改橫向排列 */
+.qg{gap:var(--s3);margin-top:0}
+.qt .qh{padding:var(--s3) var(--s3) 0}.qt .qp{padding:var(--s1) var(--s3) 0}.qt .qc{padding:0 var(--s3) var(--s3)}.qt .qf{padding:var(--s2) var(--s3)}
+.qg>.qt:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end}
+.qg>.qt:last-child:nth-child(odd) .qh{grid-column:1;grid-row:1/3;align-self:start;padding-bottom:var(--s3)}
+.qg>.qt:last-child:nth-child(odd) .qp{grid-column:2;grid-row:1;text-align:right;padding-top:var(--s3)}
+.qg>.qt:last-child:nth-child(odd) .qc{grid-column:2;grid-row:2;gap:var(--s3);justify-content:flex-end}
+.qg>.qt:last-child:nth-child(odd) .qf{grid-column:1/-1;grid-row:3}
+/* 持股列：市值、損益靠右對齊 */
+.rm.hm{flex-wrap:nowrap;align-items:flex-start}.rm.hm>span:first-child{flex:1 1 auto}.rm.hm>span:last-child{flex:0 1 auto;text-align:right}
+/* 機會：期間篩選五等分，不擠壓 */
+.chips.hz{grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s1)}.chips.hz>span{grid-column:1/-1;padding:0}
+/* 存股試算：金額欄依內容寬度，不溢出 */
+.proj .pr{grid-template-columns:3em minmax(0,1fr) max-content}
+/* 績效列：名稱／日期／數字三層 */
+.pf{padding:var(--s3) 0;border-top:1px solid var(--line)}.pf:first-child{border-top:0;padding-top:0}
+.pf .rt b{font-size:16px}.pf .rt .tag{flex:none}
+.pf .pd{font-size:13px;color:var(--mute);margin-top:2px}
+.pf .pg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2);margin-top:var(--s2)}
+.pf .pg>div{background:var(--soft);border-radius:10px;padding:6px 10px}.pf .pg span{display:block;font-size:12px;color:var(--mute)}.pf .pg b{display:block;font-size:15px;font-weight:600}
+/* 底部導覽：選中狀態用膠囊底色 */
+nav.tabs a{gap:3px;font-size:12px}
+nav.tabs a::before{content:"";position:absolute;top:5px;left:50%;width:56px;height:30px;margin-left:-28px;border-radius:15px;background:transparent;transition:background .15s}
+nav.tabs a.on::before{background:var(--navy-soft)}
+nav.tabs a{isolation:isolate}nav.tabs a::before{z-index:-1}nav.tabs a svg{width:22px;height:22px;margin-top:1px}
+nav.tabs a .dot{z-index:1}
+.qt .qf .qo{display:block;margin-top:6px;padding-top:6px;border-top:1px solid rgba(0,0,0,.08);color:var(--ink);font-weight:600}.qt .qf.hit .qo{color:var(--up)}
+.cx{flex-wrap:wrap;gap:0 12px}.cx span{flex:none}
+.hz button{padding:0}
+.term{padding:12px 0;margin:-12px 0;border-bottom:0;text-decoration:underline dashed var(--mute);text-decoration-thickness:1px;text-underline-offset:4px}h2 .term{padding:12px 0 12px 18px;margin:-12px 0 -12px -18px}
+.ln span:last-child{flex:none;white-space:nowrap}.ln span:first-child{flex:1 1 auto}
+.nw{white-space:nowrap}.pf .pg>div{display:flex;flex-direction:column;justify-content:space-between}
 </style></head><body>
 <main id="app"><header class="top"><h1>存股小本</h1></header><div class="card"><div class="skel" style="width:40%"></div><div class="skel" style="width:70%;height:30px"></div><div class="skel"></div></div><p class="mute sm">載入中…</p></main>
 <nav class="tabs" id="tabs" hidden><div class="in"></div></nav>
@@ -838,8 +887,8 @@ function pHome(C){
    <div class="pl2 n"><span class="l2">${C.upl<0?'目前虧了多少':'目前賺了多少'}（還沒賣，${gl('帳面損益')}）</span>${amt(C.upl,C.pcost)}</div>
    ${C.missing.length?`<p class="xs wn">${ic('warn')} ${C.missing.length>3?`${C.missing.length} 檔`:C.missing.map(r=>esc(r.name)).join('、')} 缺價，未計入市值（持股頁標示「缺價」）</p>`:''}
    <div class="g"><div><span>${dayLbl}</span><b class="n ${ud(C.day)}">${C.scanOK?sgn(C.day):'—'}</b></div><div><span>目前持有<br>股票的成本</span><b class="n${money(C.pcost).length>11?' sm2':''}">${money(C.pcost)}</b></div><div><span>每月<br>定期定額</span><b class="n${money(C.mo).length>11?' sm2':''}">${money(C.mo)}</b></div></div></div>
-  ${quoteGrid(C)}
   ${todoCard(C,sells,urgentB,planB,refB)}
+  ${quoteGrid(C)}
   ${decision?`<div style="margin-top:12px">${decision}</div>`:''}
   ${nUrg?`<h2>有效買賣計畫 <small>${nUrg} 項</small></h2><div class="list">${urgent}</div>`:''}
   ${topAl.length?`<h2>重要提醒 <small>${topAl.length} 檔</small></h2><div class="list">${topAl.map(c=>ent(`${esc(nm(c))} <span class="mute sm">${esc(c)}</span>`,esc(sp(grp[c][0].text)[0]),`<div class="list" style="margin-top:8px">${alertOf(x=>x===c)}</div>`,'<span class="tag s-redo">重要</span>')).join('')}</div>`:''}
@@ -877,8 +926,10 @@ function quoteGrid(C){
     const base=chg!=null?N(r.px)-chg:null,pct=chg!=null&&base>0?chg/base*100:null,c=ud(chg&&Math.abs(chg)>1e-9?chg:0);
     const t=PR[r.code],a=AC[r.code],nx=a&&N(a.plan&&a.plan.trig_px)>0?N(a.plan.trig_px):t&&N(t.next_px);let foot;
     if(t&&t.bond)foot=`<div class="qf na">債券 ETF 不設停利</div>`;
-    else if(nx>0){const gap=nx-N(r.px);foot=gap<=0?`<div class="qf hit">已到停利價 ${pxf(r.code,nx)}<b>等網站確認後再賣</b></div>`:`<div class="qf">離停利價 ${pxf(r.code,nx)} 還差<b class="n">${pxf(r.code,gap)} 元・${upPct(nx,r.px)}%</b></div>`}
+    else if(nx>0){const gap=nx-N(r.px);foot=gap<=0?`<div class="qf hit">已到停利價 ${pxf(r.code,nx)}<b>等網站確認後再賣</b></div>`:`<div class="qf">離停利價 ${pxf(r.code,nx)}<b class="n"><span>還差 ${pxf(r.code,gap)} 元</span><span>・${upPct(nx,r.px)}%</span></b></div>`}
     else foot=`<div class="qf na">還沒有停利門檻</div>`;
+    // 這一輪還沒賣：直接寫出券商要掛的單（股數、限價、有效到哪天），數字都來自停利計畫
+    if(a&&a.plan){const pl=a.plan,shn=N(a.state==='部分成交'?a.rem:pl.shares),lim=N(pl.limit_px);if(shn>0&&lim>0)foot=foot.replace(/<\/div>$/,`<span class="qo"><span>到價時賣</span> <span>${shn<1000?'零股':'整股'} ${shn.toLocaleString()} 股</span><br><span>限價 ${pxf(r.code,lim)}</span>${pl.review_by?` <span class="qv">有效到 ${String(pl.review_by).slice(5).replace('-','/')}</span>`:''}</span></div>`)}
     return `<div class="qt${c?'':' flat'}"><div class="qh"><b>${esc(r.name)}</b><span>${esc(r.code)}</span></div><div class="qp n ${c}">${pxf(r.code,r.px)}</div>
       <div class="qc n ${c}"><span>${chg==null?'—':!c?'平盤':(chg>0?'▲ ':'▼ ')+pxf(r.code,Math.abs(chg))}</span><span>${pct==null||!c?'':(pct>0?'+':'−')+Math.abs(pct).toFixed(2)+'%'}</span></div>${foot}</div>`};
   const lbl=C.live?`今天 ${hmOf(C.live)} 即時價`:C.fresh?`${md(C.fresh)} 收盤`:'';
@@ -896,7 +947,7 @@ function pHold(C){
   ${Object.keys(POS).length?`<h2>短中期投資 <small>有停利停損計畫</small></h2><div class="list">${list.filter(r=>POS[r.code]).map(r=>posRow(r,POS[r.code])).join('')}</div><h2>長期存股</h2>`:''}
   <div class="list" style="margin-top:12px">${list.filter(r=>!POS[r.code]).map(r=>{const a=cur.find(x=>x.code===r.code);const act=a&&['go','act'].includes(advState(a,C.M).k);const dv=trades.filter(t=>t.side==='div'&&t.code===r.code).reduce((s,t)=>s+N(t.shares)*N(t.price),0);const tr=trades.filter(t=>t.code===r.code).slice(0,5);
    return `<details class="row"><summary><div class="rt"><b>${esc(r.name)} <span class="mute sm">${esc(r.code)}</span></b><span class="v n">${r.v!=null?money(r.v):'<span class="wn">缺價</span>'}</span></div>
-    <div class="rm n" style="margin-top:4px"><span>${r.sh.toLocaleString()} 股・每股平均成本 ${r.avg!=null?p2(r.avg)+' 元':'—'}</span><span>${r.pl!=null?`<span class="xs mute">${r.pl<0?'虧':'賺'}</span> ${amt(r.pl,r.cost)}`:'—'}</span></div>
+    <div class="rm n hm" style="margin-top:4px"><span><span class="nw">${r.sh.toLocaleString()} 股</span>・<span class="nw">每股平均成本 ${r.avg!=null?p2(r.avg)+' 元':'—'}</span></span><span>${r.pl!=null?`<span class="xs mute">${r.pl<0?'虧':'賺'}</span> ${amt(r.pl,r.cost)}`:'—'}</span></div>
     ${act?`<p class="sm" style="margin:8px 0 0"><b>${gl(((a.payload||{}).plain||{}).do||(a.payload||{}).action||'')}</b></p>`:''}
     <div class="rm" style="align-items:center;min-height:44px"><span>${tpS.has(r.code)?'<span class="tag s-redo">停利：建議賣一小部分</span>':a?stTag(advState(a,C.M)):'<span class="tag">AI 尚未評估</span>'}</span><span class="more" style="margin:0">明細 ${ic('chev','c')}</span></div></summary>
     ${(()=>{const t=((D.protect&&D.protect.rows)||[]).find(x=>x.code===r.code);return t?`<p class="xs" style="margin:8px 0 0"><b>智慧停利：</b>${t.status==='債券不停利'?'債券 ETF 不適用':t.next_px?`這檔門檻 ${Number(t.next_px).toFixed(2)} 元，現價 ${Number(t.px).toFixed(2)} 元，還差 ${Math.max(0,N(t.next_px)-N(t.px)).toFixed(2)} 元（${upPct(t.next_px,t.px)}%）；每檔各自計算`:'計算中'}</p>`:''})()}<dl class="kv n"><dt>最近收盤</dt><dd>${r.px!=null?pxf(r.code,r.px):'—'}${r.m&&r.m.pct!=null&&!r.stale?`・當日 <span class="${ud(r.m.pct)}">${pc(N(r.m.pct),2)}</span>`:''}</dd><dt>目前${r.pl<0?'虧':'賺'}了多少</dt><dd>${r.pl!=null?amt(r.pl,r.cost):'—'}（還沒賣）</dd><dt>平均成本</dt><dd>${r.avg!=null?r.avg.toFixed(2):'—'}（總成本 ${money(r.cost)}）</dd><dt>佔持股</dt><dd>${r.w!=null?r.w.toFixed(1)+'%':'缺價'}</dd><dt>定期定額</dt><dd>${N(r.monthly)?`每月 ${r.dca_day||30} 號 ${money(r.monthly)}`:'沒有'}</dd><dt>已記錄股息</dt><dd>${dv?money(dv):'尚未記錄'}</dd>
@@ -1110,7 +1161,7 @@ function pAsset(C){
   <h2>AI 建議如果照做的表現 <small>假設，不是你的真實損益</small></h2>
   <div class="card">${pRows.length?pRows.map(a=>{const ps=perf.filter(p=>p.advice_id===a.id).sort((x,y)=>x.horizon-y.horizon);const last=ps[ps.length-1];
      const k=n=>String(n).padStart(3,'0');const ch=ps.length>=2?lineChart([{pts:[{x:k(0),y:0},...ps.filter(p=>p.bench_ret!=null).map(p=>({x:k(p.horizon),y:N(p.bench_ret)}))],col:'var(--mute)',dash:1},{pts:[{x:k(0),y:0},...ps.map(p=>({x:k(p.horizon),y:N(p.ret)}))],col:'var(--navy)'}],{h:90,fmtY:v=>pc(v),fmtX:x=>+x+' 日'}):'';
-     return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="rt"><b class="sm">${md(a.created.slice(0,10))} ${CAT[a.cat]} ${esc(a.name)}</b><span class="tag">${esc(last.verdict||'')}</span></div><div class="rm n"><span>${last.horizon} 日 <span class="${ud(N(last.ret))}">${pc(N(last.ret))}</span>・基準 ${pc(N(last.bench_ret))}・期間最多從高點跌 ${pc(N(last.mdd))}</span></div>${ch||''}</div>`}).join('')
+     return `<div class="pf"><div class="rt"><b>${esc(a.name)}</b><span class="tag">${esc(last.verdict||'')}</span></div><p class="pd">${md(a.created.slice(0,10))}・${CAT[a.cat]}・追蹤 ${last.horizon} 日</p><div class="pg n"><div><span>報酬</span><b class="${ud(N(last.ret))}">${pc(N(last.ret))}</b></div><div><span>比較基準</span><b>${pc(N(last.bench_ret))}</b></div><div><span>期間最多從高點跌</span><b>${pc(N(last.mdd))}</b></div></div>${ch||''}</div>`}).join('')
    :accum(`AI 建議滿 7 天才開始算 7／30／90／180／365 天報酬（含股息、交易成本、最大回撤），台股對照 0050、美股對照 00646。目前追蹤 ${adv.filter(a=>a.price_at&&a.cat!=='watch').length} 筆。`)}
    <p class="sm" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><b>AI 建議 vs 你真正做的交易</b></p><p class="sm mute">AI 曾提出買賣類建議 ${adv.filter(a=>[...BUYS,...SELLS].includes(a.cat)).length} 筆；你記錄的買賣 ${trades.filter(t=>t.side!=='div').length} 筆，其中照建議做的 ${trades.filter(t=>t.advice_id).length} 筆。上面的報酬是「假設照建議做」的結果，沒成交、沒執行或只是研究的方案都不算你的獲利；你真正賺到或虧掉的錢，看「總覽」的「賣出後真正賺到的錢」和「目前賺了多少」。</p></div>`:''}`;
 }
